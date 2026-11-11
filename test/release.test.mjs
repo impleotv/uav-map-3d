@@ -33,7 +33,7 @@ function fixture(messages) {
   writeFileSync(path.join(cwd, "CHANGELOG.md"), "# Changelog\n\n## 1.0.0\n\nHistorical entry to preserve.\n");
   writeFileSync(path.join(cwd, ".release-it.json"), JSON.stringify({
     ...config, hooks: {}, github: false,
-    npm: {...config.npm, skipChecks: true},
+    npm: {...config.npm, publish: false, skipChecks: true},
     git: {...config.git, push: false, requireUpstream: false}
   }));
   git("add", ".");

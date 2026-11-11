@@ -14,13 +14,13 @@ has `read:packages` access and configure the `@impleotv-pm` scope to use
 `https://npm.pkg.github.com`. Then install:
 
 ```sh
-npm install @impleotv-pm/uav-map-3d@^0.5.0 cesium@1.145.0
+npm install @impleotv-pm/uav-map-3d@^0.6.0 cesium@1.147.0
 ```
 
 The package name is `@impleotv-pm/uav-map-3d`. Consumers receive ES modules
 and TypeScript declarations.
 Use Node 22.21+ (22.x) or Node 24+ for the bundled development and release tools. The
-renderer requires the tested Cesium 1.145.0 peer so the application and
+renderer requires the tested Cesium 1.147.0 peer so the application and
 renderer use one Cesium instance. Keep package tokens in user or environment
 npm configuration, never in dependency URLs.
 
