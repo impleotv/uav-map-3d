@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.6.0](https://github.com/impleotv/uav-map-3d/compare/v0.5.0...v0.6.0) (2026-11-11)
+
+### Features
+
+* upgrade supported Cesium version to 1.147 ([eaedfd9](https://github.com/impleotv/uav-map-3d/commit/eaedfd968e016ee8c263c2fda4cd712277d6d5a9))
+
+### Maintenance
+
+* ver0.5.0 ([a116c3b](https://github.com/impleotv/uav-map-3d/commit/a116c3ba2338c69787309d48e1119c07d3a78c4d))
+
 ## [0.5.0](https://github.com/impleotv/uav-map-3d/compare/v0.4.1...v0.5.0) (2026-09-30)
 
 ### Features
