@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0](https://github.com/impleotv/uav-map-3d/compare/v0.6.0...v0.7.0) (2026-12-11)
+
+### Features
+
+* support Cesium 1.148.1 and per-platform VMTI appearance ([1a4d0af](https://github.com/impleotv/uav-map-3d/commit/1a4d0afec9fb71950b5be7d699a053c80546b01d))
+
 ## [0.6.0](https://github.com/impleotv/uav-map-3d/compare/v0.5.0...v0.6.0) (2026-11-11)
 
 ### Features
