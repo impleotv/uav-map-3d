@@ -42,7 +42,7 @@
   background-size: 5px 5px;
   background-repeat: no-repeat;
 }
-.uav3d-editor.uav3d-editor button, .uav3d-preview button {
+.uav3d-editor.uav3d-editor button, .uav3d-preview-reset {
   color: var(--uav3d-text-color, #e8eef5);
   background-color: var(--uav3d-button-background, #263d50);
 }

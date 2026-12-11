@@ -9,18 +9,18 @@ Cesium, and has no React, STView, backend, playback or MISB dependency.
 For AI-assisted integration, see [Skills](HOWTO.md#skills) for installing the
 library's portable agent skill from GitHub or the bundled package.
 
-Once `0.5.0` is published to GitHub Packages, authenticate with a token that
-has `read:packages` access and configure the `@impleotv-pm` scope to use
+Authenticate to GitHub Packages with a token that has `read:packages` access
+and configure the `@impleotv-pm` scope to use
 `https://npm.pkg.github.com`. Then install:
 
 ```sh
-npm install @impleotv-pm/uav-map-3d@^0.6.0 cesium@1.147.0
+npm install @impleotv-pm/uav-map-3d@^0.7.0 cesium@1.148.1
 ```
 
 The package name is `@impleotv-pm/uav-map-3d`. Consumers receive ES modules
 and TypeScript declarations.
 Use Node 22.21+ (22.x) or Node 24+ for the bundled development and release tools. The
-renderer requires the tested Cesium 1.147.0 peer so the application and
+renderer requires the tested Cesium 1.148.1 peer so the application and
 renderer use one Cesium instance. Keep package tokens in user or environment
 npm configuration, never in dependency URLs.
 

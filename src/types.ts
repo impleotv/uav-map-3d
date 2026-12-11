@@ -1,6 +1,7 @@
 export type Attitude = { heading: number; pitch: number; roll: number };
 export type LineStyle = { color: string; width: number; opacity: number };
 export type TargetStyle = { color: string; width: number; crosshairSize: number };
+export type VmtiStyle = { reportedColor: string; estimatedColor: string; width: number; markerSize: number };
 export type FrustumStyle = { rays: LineStyle; groundOutline: LineStyle };
 export type Position = { latitude: number; longitude: number; height: number; reference?: "ellipsoid" | "msl" };
 export type GroundPosition = Omit<Position,"height"> & {height?:number};

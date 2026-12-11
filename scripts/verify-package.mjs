@@ -31,7 +31,8 @@ for(const name of ["dist/react/index.js","dist/react/index.d.ts","dist/react/Pre
   assert.ok(names.has(name),`Missing packed file ${name}`);
 assert.ok(![...names].some(name=>name.startsWith("src/") || name.startsWith("test/")));
 writeFileSync(path.join(consumer,"package.json"),JSON.stringify({private:true,type:"module"}));
-run(npm,["install","--ignore-scripts","--no-audit","--no-fund",path.join(consumer,packed.filename),"cesium@1.147.0"],consumer);
+const {peerDependencies} = JSON.parse(readFileSync(path.join(root,"package.json"),"utf8"));
+run(npm,["install","--ignore-scripts","--no-audit","--no-fund",path.join(consumer,packed.filename),`cesium@${peerDependencies.cesium}`],consumer);
 mkdirSync(path.join(consumer,"sample"));
 // Compile the actual bundled Markdown examples, so documentation cannot drift
 // independently of a separate, hand-maintained example fixture.

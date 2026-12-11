@@ -6,6 +6,7 @@ export type PresentationModel = {
   showVmtiTargets?:boolean;
   showTarget?:boolean;
   targetStyle?:Partial<import("./types.js").TargetStyle>;
+  vmtiStyle?:Partial<import("./types.js").VmtiStyle>;
   frustum?:{rays?:Partial<import("./types.js").LineStyle>; groundOutline?:Partial<import("./types.js").LineStyle>};
   preset:PresentationPreset;
   modelAssetId?:string;
@@ -22,9 +23,10 @@ export type PresentationModel = {
 
 type NumericDraft<T> = {[K in keyof T]: T[K] extends number ? number | "" : T[K]};
 /** Empty numeric fields are valid while editing; validate before saving/rendering. */
-export type PresentationDraft = Omit<NumericDraft<PresentationModel>, "fixedPosition" | "fixedAttitude" | "frustum" | "targetStyle"> & {
+export type PresentationDraft = Omit<NumericDraft<PresentationModel>, "fixedPosition" | "fixedAttitude" | "frustum" | "targetStyle" | "vmtiStyle"> & {
   frustum?:{rays?:Partial<NumericDraft<import("./types.js").LineStyle>>; groundOutline?:Partial<NumericDraft<import("./types.js").LineStyle>>};
   targetStyle?:Partial<NumericDraft<import("./types.js").TargetStyle>>;
+  vmtiStyle?:Partial<NumericDraft<import("./types.js").VmtiStyle>>;
   fixedPosition?: NumericDraft<PresentationPosition> | null;
   fixedAttitude?: NumericDraft<PresentationAttitude> | null;
 };

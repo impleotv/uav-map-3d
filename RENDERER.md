@@ -71,6 +71,14 @@ line width defaults to 2 pixels and accepts 0.5–10; crosshair size defaults to
 `defaultTargetStyle` and `normalizeTargetStyle` are exported from the root and
 `/models` entries. The editor offers these settings in its Target tab.
 
+`configureModel(id, config)` also accepts `vmtiStyle` for that platform's VMTI
+detections. `reportedColor` and `estimatedColor` take `#RRGGBB` colors. `width`
+sets boundary thickness (0.5–10 pixels) and `markerSize` sets the size of point
+detections (3–24 pixels). Omitted properties use green reported detections,
+amber estimated detections, 2-pixel lines, and 7-pixel markers. Existing
+detections update when their style changes, including while telemetry is paused.
+The root and `/models` entries export `defaultVmtiStyle` and `normalizeVmtiStyle`.
+
 `configureFrustum({rays, groundOutline})` updates all existing and future platform
 lines without resetting telemetry. Each style accepts `color` (`#RRGGBB`), `width`
 (0.5–10 pixels), and `opacity` (0–1). Omitted values use defaults; invalid values

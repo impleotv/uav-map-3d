@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {presentationDefaults,resolvePresentation,presentationError} from "../dist/models.mjs";
+import {defaultVmtiStyle,presentationDefaults,resolvePresentation,presentationError} from "../dist/models.mjs";
 import {defaultTargetStyle,normalizeTargetStyle} from "../dist/targetStyle.mjs";
 test("presentation inheritance preserves explicit values and supports reset",()=>{
   const global={preset:"helicopter",scale:2}, source={preset:"quadcopter",scale:3};
@@ -22,17 +22,22 @@ test("validate editable numeric values and camera fallbacks",()=>{
 
 test("platform appearance inherits nested values without losing false or zero",()=>{
   const legacy={showVmtiTargets:false,frustum:{rays:{width:2,color:"#112233",opacity:.6}}};
-  const source={frustum:{groundOutline:{color:"#abcdef"}}};
-  const platform={showVmtiTargets:true,frustum:{rays:{opacity:0}}};
+  const source={frustum:{groundOutline:{color:"#abcdef"}},vmtiStyle:{reportedColor:"#123456",width:5}};
+  const platform={showVmtiTargets:true,frustum:{rays:{opacity:0}},vmtiStyle:{width:2,markerSize:14}};
   const config=resolvePresentation(legacy,source,platform);
   assert.equal(config.showVmtiTargets,true);
   assert.deepEqual(config.frustum.rays,{width:2,color:"#112233",opacity:0});
   assert.equal(config.frustum.groundOutline.color,"#abcdef");
+  assert.deepEqual(config.vmtiStyle,{...defaultVmtiStyle,reportedColor:"#123456",width:2,markerSize:14});
+  assert.deepEqual(resolvePresentation().vmtiStyle,defaultVmtiStyle);
   assert.equal(resolvePresentation(legacy,source).showVmtiTargets,false);
   config.frustum.rays.width=4;
   assert.equal(legacy.frustum.rays.width,2);
   for(const patch of [{showVmtiTargets:"yes"},{frustum:{rays:{width:""}}},{frustum:{rays:{opacity:2}}},{frustum:{groundOutline:{color:"bad"}}}])assert.ok(presentationError(resolvePresentation(patch)));
   assert.equal(presentationError(resolvePresentation(legacy,source,platform)),"");
+  for(const vmtiStyle of [{reportedColor:"red"},{estimatedColor:""},{width:""},{width:10.5},{markerSize:2},{markerSize:25}]) {
+    assert.match(presentationError(resolvePresentation({vmtiStyle})),/^VMTI/);
+  }
 });
 
 test("Show Target defaults, partial inheritance, and validation",()=>{

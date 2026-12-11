@@ -7,7 +7,7 @@ import {modelUrl, presentationError} from "../models.mjs";
 
 // No telemetry, backend, or imagery dependency. The caller supplies resolved URLs.
 /** @param {import("./types.js").ModelPreviewProps} props */
-export default function ModelPreview({config, assetBaseUrl, cesiumBaseUrl, onStatus, onReady}) {
+export default function ModelPreview({config, assetBaseUrl, cesiumBaseUrl, onStatus, onReady, resetViewIcon}) {
   const host=useRef(null), renderer=useRef(null), previousURL=useRef("");
   const [status,setStatus]=useState("Loading model…"), [ready,setReady]=useState(false);
   const readyCallback=useRef(onReady); readyCallback.current=onReady;
@@ -70,5 +70,11 @@ export default function ModelPreview({config, assetBaseUrl, cesiumBaseUrl, onSta
       }).catch(error=>{if(renderer.current===current&&previousURL.current===url)report(`Model could not load: ${error.message}`);});
     }
   },[ready,cesiumBaseUrl,config.preset,config.url,config.scale,config.headingOffset,config.pitchOffset,config.rollOffset,assetBaseUrl]);
-  return <><div className="uav3d-preview" aria-label="Interactive model preview"><div className="uav3d-preview-canvas" ref={host}/><button type="button" onClick={reset}>Reset view</button></div><div className="uav3d-preview-status" role="status">{status}</div></>;
+  return <div className="uav3d-preview-frame" role="group" aria-label="Interactive model preview">
+    <div className="uav3d-preview"><div className="uav3d-preview-canvas" ref={host}/></div>
+    <div className="uav3d-preview-footer">
+      <div className="uav3d-preview-status" role="status">{status}</div>
+      <button className="uav3d-preview-reset" type="button" onClick={reset}>{resetViewIcon}Reset view</button>
+    </div>
+  </div>;
 }

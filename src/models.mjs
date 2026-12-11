@@ -1,6 +1,9 @@
 import {defaultFrustumStyle, normalizeFrustumStyle} from "./frustumStyle.mjs";
 import {defaultTargetStyle, normalizeTargetStyle} from "./targetStyle.mjs";
+import {defaultVmtiStyle, normalizeVmtiStyle} from "./vmtiStyle.mjs";
+export {defaultFrustumStyle} from "./frustumStyle.mjs";
 export {defaultTargetStyle, normalizeTargetStyle} from "./targetStyle.mjs";
+export {defaultVmtiStyle, normalizeVmtiStyle} from "./vmtiStyle.mjs";
 export const presentationPresets = Object.freeze({uav:"UAV / fixed-wing", helicopter:"Helicopter", quadcopter:"Quadcopter", camera:"Stationary camera"});
 export const presentationDefaults = Object.freeze({preset:"uav", modelAssetId:"", name:"", visible:true, scale:1, headingOffset:0, pitchOffset:0, rollOffset:0});
 
@@ -10,11 +13,12 @@ export function presentationName(config, fallback) {
 
 // Layers are passed by the host; this module knows nothing about streams or storage.
 export function resolvePresentation(...layers) {
-  const result={...presentationDefaults,showVmtiTargets:true,showTarget:true,targetStyle:{...defaultTargetStyle},frustum:{rays:{...defaultFrustumStyle.rays},groundOutline:{...defaultFrustumStyle.groundOutline}}};
+  const result={...presentationDefaults,showVmtiTargets:true,showTarget:true,targetStyle:{...defaultTargetStyle},vmtiStyle:{...defaultVmtiStyle},frustum:{rays:{...defaultFrustumStyle.rays},groundOutline:{...defaultFrustumStyle.groundOutline}}};
   for(const layer of layers.filter(Boolean)) {
-    const {frustum,targetStyle,...fields}=layer;
+    const {frustum,targetStyle,vmtiStyle,...fields}=layer;
     Object.assign(result,Object.fromEntries(Object.entries(fields).filter(([,value])=>value!==undefined)));
     Object.assign(result.targetStyle,targetStyle);
+    Object.assign(result.vmtiStyle,vmtiStyle);
     for(const key of ["rays","groundOutline"])Object.assign(result.frustum[key],frustum?.[key]);
   }
   return result;
@@ -34,6 +38,7 @@ export function presentationError(value) {
   const check = (group, limits) => group && Object.entries(limits).some(([key,[min,max]])=>!Number.isFinite(group[key]) || group[key]<min || group[key]>max);
   if (check(value.fixedPosition, {latitude:[-90,90],longitude:[-180,180],height:[-100000,100000]})) return "Enter a valid fixed position.";
   if (check(value.fixedAttitude, {heading:[0,360],pitch:[-90,90],roll:[-180,180]})) return "Enter a valid fixed mounting attitude.";
+  try {normalizeVmtiStyle(value.vmtiStyle);} catch(error) {return error.message;}
   return "";
 }
 

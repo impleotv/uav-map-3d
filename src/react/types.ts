@@ -16,6 +16,7 @@ export type ModelPreviewProps = {
   assetBaseUrl: string;
   cesiumBaseUrl: string;
   onStatus?: (message:string) => void;
+  resetViewIcon?: ReactNode;
   /** Optional host customization after viewer creation; the component owns disposal. */
   onReady?: (viewer:Viewer) => void;
 };
@@ -30,12 +31,16 @@ export type PresentationEditorProps = {
   error?: string;
   /** Omit to hide Upload. File selection, storage and URL resolution belong to the host. */
   onImport?: (kind:"model") => void;
+  uploadIcon?: ReactNode;
+  resetViewIcon?: ModelPreviewProps["resetViewIcon"];
   namePlaceholder?: string;
   nameHelp?: string;
   showPreview?: boolean;
   /** Used by the model-only form; the tabbed editor always validates all tabs. */
   showValidation?: boolean;
   onPreviewReady?: ModelPreviewProps["onReady"];
+  /** Replace the built-in appearance panels with controls supplied by the host. */
+  renderAppearanceTab?: (tab:"target" | "vmti" | "frustum") => ReactNode;
   /** Supply both props to include map content settings in the editor. */
   mapConfig?: MapConfig;
   onMapConfigChange?: (value:MapConfig) => void;

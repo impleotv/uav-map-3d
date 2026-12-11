@@ -26,8 +26,8 @@ test("shared editors retain tab drafts, validate hidden fields and own preview l
   });};
   try {
     const {PresentationEditor,PresentationPanel,SceneConfigEditor}=await server.ssrLoadModule("/dist/react/index.js");
-    let value=resolvePresentation(),busy=false,saveCount=0,resetCount=0;
-    const view=()=>React.createElement(PresentationPanel,{choices:[{key:"a",label:"A"}],selectedKey:"a",onSelect(){},onSave:()=>saveCount++,onReset:()=>resetCount++,onClose(){},saveDisabled:!!value.frustum?.rays&&value.frustum.rays.width===""},React.createElement(PresentationEditor,{value,onChange:next=>{value=next;root.render(view());},busy,assetBaseUrl:"http://localhost/scene/",cesiumBaseUrl:"http://localhost/cesium/"}));
+    let value=resolvePresentation(),busy=false,saveCount=0,resetCount=0,renderAppearanceTab;
+    const view=()=>React.createElement(PresentationPanel,{choices:[{key:"a",label:"A"}],selectedKey:"a",onSelect(){},onSave:()=>saveCount++,onReset:()=>resetCount++,onClose(){},saveDisabled:!!value.frustum?.rays&&value.frustum.rays.width===""},React.createElement(PresentationEditor,{value,onChange:next=>{value=next;root.render(view());},busy,renderAppearanceTab,assetBaseUrl:"http://localhost/scene/",cesiumBaseUrl:"http://localhost/cesium/"}));
     await render(view());
     // Allow the lazy module to finish without relying on a renderer or network.
     for(let i=0;i<20&&!document.querySelector("[data-preview]");i++)await act(async()=>{await new Promise(resolve=>setTimeout(resolve,10));});
@@ -49,6 +49,10 @@ test("shared editors retain tab drafts, validate hidden fields and own preview l
     assert.equal(document.querySelector("[data-preview]"),null);
     await click(document.querySelector('#'+CSSescape(document.querySelector('[role="tab"][aria-selected="true"]').getAttribute('aria-controls'))+' input'));
     assert.equal(value.showVmtiTargets,false);
+    await input(document.querySelector('[aria-label="VMTI line thickness"]'),"");
+    assert.match(document.querySelector('[role="alert"]').textContent,/VMTI line thickness/);
+    await click(button("Reset VMTI appearance"));
+    assert.equal(value.vmtiStyle.width,2);
     await click(button("Frustum"));
     assert.deepEqual([...document.querySelectorAll('[role="tabpanel"]:not([hidden]) summary')].map(node=>node.textContent),["Footprint","Aircraft-to-ground lines"]);
     const details=document.querySelector('[role="tabpanel"]:not([hidden]) details');
@@ -69,6 +73,11 @@ test("shared editors retain tab drafts, validate hidden fields and own preview l
     assert.equal(document.activeElement,button("Model"));
     busy=true;await render(view());
     assert.ok([...document.querySelectorAll("fieldset")].every(fieldset=>fieldset.disabled));
+    renderAppearanceTab=tab=>React.createElement("p",null,`Host ${tab} controls`);
+    await render(view());
+    await click(button("VMTI"));
+    assert.equal(document.querySelector('[role="tabpanel"]:not([hidden])').textContent,"Host vmti controls");
+    assert.equal(document.querySelector('[aria-label="VMTI line thickness"]'),null);
 
     let config={imageryMode:"bing",ion:{accessToken:"token",bingAerial:true,worldTerrain:true}},saved;
     const map=()=>React.createElement(SceneConfigEditor,{value:config,onChange:next=>{config=next;root.render(map());},assets:[{id:"terrain",kind:"terrain",name:"Local terrain"}],onSave:()=>{saved=config;},onCancel(){},onRegisterFolder:async()=>{throw new Error("Folder unavailable");}});

@@ -7,7 +7,7 @@ existing release. Existing Git credentials handle private access. Do not put
 tokens in dependency URLs. Git installs build through the package's prepare step.
 
 Read the installed package's peerDependencies. The source revision accompanying
-this skill requires Cesium 1.147.0; renderer-only consumers do not require React.
+this skill requires Cesium 1.148.1. Renderer-only consumers do not require React.
 The current development toolchain requires Node 22.21+ on 22.x, or Node 24+.
 
 ## Vite

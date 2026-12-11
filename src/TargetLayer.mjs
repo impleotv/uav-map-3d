@@ -1,8 +1,9 @@
 import {Color, Material, PolylineCollection, PointPrimitiveCollection, Cartesian2} from "cesium";
 import {footprintProjection,placeTarget,targetSurfacePoints} from "./targetGeometry.mjs";
 import {smoothGroundGeometry,equalGroundGeometry} from "./groundMotion.mjs";
+import {defaultVmtiStyle} from "./vmtiStyle.mjs";
 
-const green=Color.fromCssColorString("#52e08a"),amber=Color.fromCssColorString("#ffc04d");
+const styleKeys = Object.keys(defaultVmtiStyle);
 export class TargetLayer {
   constructor(viewer) {
     this.viewer=viewer;this.visible=true;this.frames=new Map();this.items=new Map();this.free=[];
@@ -47,14 +48,16 @@ export class TargetLayer {
     this.viewer.scene.requestRender();
   }
   invalidateSurface(){this.surfaceRevision++;}
-  upsert(id,source,generation,frame,corners,project,shared=false) {
+  upsert(id,source,generation,frame,corners,project,shared=false,style=defaultVmtiStyle) {
     if(!frame?.targets.length){this.remove(id);return;}
     let state=this.frames.get(id);
     const next={corners:corners||[]};
     if(state?.generation!==generation){this.remove(id);state=null;}
-    const changed=!state||state.frame!==frame||!equalGroundGeometry(state.targetGround,next)||state.revision!==this.surfaceRevision||state.source!==source;
+    const changed=!state||state.frame!==frame||!equalGroundGeometry(state.targetGround,next)||
+      state.revision!==this.surfaceRevision||state.source!==source||
+      (state.style!==style&&styleKeys.some(key=>state.style[key]!==style[key]));
     if(!state)state={generation,ground:undefined};
-    Object.assign(state,{frame,source,project,shared,targetGround:next,revision:this.surfaceRevision});
+    Object.assign(state,{frame,source,project,shared,targetGround:next,revision:this.surfaceRevision,style});
     state.ground=smoothGroundGeometry(state.ground,next,0,project);
     this.frames.set(id,state);
     if(changed&&this.visible)this.draw(id,state);
@@ -72,6 +75,7 @@ export class TargetLayer {
   }
   draw(id,state) {
     const start=performance.now(),mapping=footprintProjection(state.ground?.corners);
+    const {reportedColor,estimatedColor,width,markerSize}=state.style;
     const wanted=new Set();
     // Retire first so new IDs in a replacement frame can reuse existing slots.
     const nextKeys=new Set(state.frame.targets.map(t=>JSON.stringify([id,state.generation,t.id])));
@@ -82,7 +86,7 @@ export class TargetLayer {
       const key=JSON.stringify([id,state.generation,target.id]);wanted.add(key);
       let item=this.items.get(key);
       if(!item) {
-        item=this.free.pop()||{line:this.lines.add({show:false,width:2}),point:this.points.add({show:false,pixelSize:7,outlineColor:Color.BLACK,outlineWidth:1})};
+        item=this.free.pop()||{line:this.lines.add({show:false}),point:this.points.add({show:false,outlineColor:Color.BLACK,outlineWidth:1})};
         item.owner=id;this.items.set(key,item);
       }
       const surfaceStart=performance.now();
@@ -90,12 +94,16 @@ export class TargetLayer {
       this.metrics.surfaceMs+=performance.now()-surfaceStart;
       const detail={vmti:true,key,targetId:target.id,source:state.source,description:placement.description};
       item.line.id=detail;item.point.id=detail;
-      if(item.estimated!==placement.estimated) {
+      const color=placement.estimated?estimatedColor:reportedColor;
+      if(item.estimated!==placement.estimated||item.color!==color) {
+        const fill=Color.fromCssColorString(color);
         item.line.material=placement.estimated
-          ?Material.fromType("PolylineDash",{color:amber,dashLength:4})
-          :Material.fromType("Color",{color:green});
-        item.point.color=placement.estimated?amber:green;item.estimated=placement.estimated;
+          ?Material.fromType("PolylineDash",{color:fill,dashLength:4})
+          :Material.fromType("Color",{color:fill});
+        item.point.color=fill;item.estimated=placement.estimated;item.color=color;
       }
+      if(item.line.width!==width)item.line.width=width;
+      if(item.point.pixelSize!==markerSize)item.point.pixelSize=markerSize;
       item.line.show=placement.closed;item.point.show=!placement.closed;
       const positionStart=performance.now();
       if(placement.closed)item.line.positions=positions;else item.point.position=positions[0];

@@ -20,12 +20,13 @@ import { smoothGroundGeometry, equalGroundGeometry } from "./groundMotion.mjs";
 import { readGeoidGrid } from "./geoid.mjs";
 import { TargetLayer } from "./TargetLayer.mjs";
 import { normalizeTargetStyle, targetCrosshairImage } from "./targetStyle.mjs";
-import type { Platform, ModelConfig, SceneOptions, MapConfig, CameraMode, Position, GroundPosition, FrustumStyle, LineStyle } from "./types.js";
+import { normalizeVmtiStyle } from "./vmtiStyle.mjs";
+import type { Platform, ModelConfig, SceneOptions, MapConfig, CameraMode, Position, GroundPosition, FrustumStyle, LineStyle, VmtiStyle } from "./types.js";
 
 type PlatformPose = {position: Cartesian3; orientation?: Quaternion};
 type GroundGeometry = {center?: Cartesian3; corners: (Cartesian3 | undefined)[]};
-type Entry = { data: Platform; config: ModelConfig; model: Entity; graphics: Entity[]; lines: Cartesian3[][]; rays?: Cartesian3[][]; pose?: PlatformPose; targetOrientation?: Quaternion; ground?: GroundGeometry; targetGround?: GroundGeometry; projectGround?: (point: Cartesian3) => Cartesian3; footprint?: Cartesian3[]; targetPoint?: Cartesian3; sensor?: { direction: Cartesian3; up: Cartesian3; right: Cartesian3 }; position?: Cartesian3; sensorPosition?: Cartesian3 };
-const defaults: ModelConfig = presentationDefaults as ModelConfig;
+type Entry = { data: Platform; config: Omit<ModelConfig, "vmtiStyle"> & {vmtiStyle?: VmtiStyle}; model: Entity; graphics: Entity[]; lines: Cartesian3[][]; rays?: Cartesian3[][]; pose?: PlatformPose; targetOrientation?: Quaternion; ground?: GroundGeometry; targetGround?: GroundGeometry; projectGround?: (point: Cartesian3) => Cartesian3; footprint?: Cartesian3[]; targetPoint?: Cartesian3; sensor?: { direction: Cartesian3; up: Cartesian3; right: Cartesian3 }; position?: Cartesian3; sensorPosition?: Cartesian3 };
+const defaults = presentationDefaults as Entry["config"];
 const radians = CesiumMath.toRadians;
 
 export class Scene {
@@ -172,7 +173,8 @@ export class Scene {
     if(config.showTarget!==undefined&&typeof config.showTarget!=="boolean")throw new Error("Show Target must be a boolean");
     if(config.frustum)normalizeFrustumStyle(config.frustum);
     if(config.targetStyle)normalizeTargetStyle(config.targetStyle);
-    entry.config = {...defaults,...config}; this.render(entry);
+    const vmtiStyle = config.vmtiStyle ? normalizeVmtiStyle(config.vmtiStyle) : undefined;
+    entry.config = {...defaults,...config,vmtiStyle}; this.render(entry);
     // A configured stationary position may be the first usable position,
     // including when reopening after the geoid grid has already loaded.
     if (!this.initialFramed && (entry.position||entry.targetPoint)) {
@@ -374,7 +376,7 @@ export class Scene {
       range:data.range,ellipsoidGround,intersect:(direction:Cartesian3)=>position?this.intersect(position,direction):undefined,project});
     const corners=ground.corners.length===4&&ground.corners.every(Boolean)&&!data.frameCornersOffEarth?.some(Boolean)?ground.corners:[];
     const shared=!!entry.targetGround&&equalGroundGeometry({corners},{corners:entry.targetGround.corners});
-    this.targets.upsert(entry.data.id,presentationName(entry.config,entry.data.name),entry.data.generation??"",frame,corners,project,shared);
+    this.targets.upsert(entry.data.id,presentationName(entry.config,entry.data.name),entry.data.generation??"",frame,corners,project,shared,entry.config.vmtiStyle);
   }
 
   private applyPlatformPose(entry: Entry, pose: PlatformPose) {

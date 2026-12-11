@@ -103,6 +103,9 @@ Changing model URL frames the new model. Scale/alignment edits preserve the
 camera, and Reset view reframes it. Closing the editor or hiding its preview
 disconnects resize observation and destroys the viewer and its resources.
 
+The editor accepts optional `uploadIcon` and `resetViewIcon` React nodes beside
+their button text. `ModelPreview` also accepts `resetViewIcon` directly.
+
 ## Styling
 
 Components import their styles; preserve CSS imports in your bundler. Selectors
@@ -134,12 +137,16 @@ The palette can be customized with `--uav3d-text-color`, `--uav3d-muted-color`,
 `--uav3d-button-background`, `--uav3d-border-color`, and `--uav3d-accent-color`.
 The presentation sample includes a live scheme selector.
 
-`PresentationEditor` now renders **Model**, **VMTI**, and **Frustum** tabs. Model
-opens first; the preview exists only while that tab is active. Frustum contains
+`PresentationEditor` renders **Model**, **Target**, **VMTI**, and **Frustum** tabs.
+The preview exists only while Model is active. VMTI controls detection colors,
+boundary thickness, and point-marker size. Frustum contains
 independent **Footprint** and **Aircraft-to-ground lines** sections (initially
 expanded). Reset frustum appearance changes only the current controlled draft.
 Validation covers every tab, including hidden fields. The host must disable
 Save when `presentationError(draft)` is nonempty.
+
+Pass `renderAppearanceTab(tab)` to supply host controls for `"target"`, `"vmti"`,
+and `"frustum"`. The editor owns tab navigation and validates the controlled draft.
 
 `PresentationPanel` renders the selector above the editor and the Save, optional
 Use source settings, and Close actions. Supply `choices: {key, label}[]`,
@@ -148,10 +155,10 @@ callbacks, and the editor as children. An application adapter around the editor
 may load model catalogs, resolve URLs, and handle imports. Keep that adapter
 inside the shared panel; do not copy the fields, tabs, selector or actions.
 
-Presentation models accept optional `showVmtiTargets` and `frustum` fields.
-`resolvePresentation` merges the frustum's `rays` and `groundOutline` fields at
-each layer, preserving false and zero. Pass legacy scene values as the first
-layer, then global presentation, source, and platform layers. Missing fields
+Presentation models accept optional `showVmtiTargets`, `vmtiStyle`, and `frustum`
+fields. `resolvePresentation` merges VMTI appearance and the frustum's `rays` and
+`groundOutline` fields at each layer, preserving false and zero. Pass legacy scene
+values as the first layer, then global presentation, source, and platform layers. Missing fields
 inherit. Pass the resolved result to `Scene.configureModel(id, value)`; do not
 also apply legacy visibility as a scene-wide gate. Existing scene-wide renderer
 methods remain available for other consumers.
