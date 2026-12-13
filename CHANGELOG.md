@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.8.1](https://github.com/impleotv/uav-map-3d/compare/v0.8.0...v0.8.1) (2026-12-13)
+
+### Features
+
+* show IDs for projected VMTI targets ([8d55748](https://github.com/impleotv/uav-map-3d/commit/8d55748b586ff30eea619f579a818cde3093fa6b))
+
 ## [0.8.0](https://github.com/impleotv/uav-map-3d/compare/v0.7.0...v0.8.0) (2026-12-13)
 
 ### Features
