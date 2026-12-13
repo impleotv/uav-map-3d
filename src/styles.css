@@ -1,1 +1,18 @@
 @import "cesium/Build/Cesium/Widgets/widgets.css";
+
+.uav3d-registration {
+  position:absolute; z-index:3; top:14px; left:14px; max-width:min(320px,75%); max-height:38%;
+  overflow:auto; padding:10px 14px; background:#0c1a29ed; color:#f4f8ff; border:1px solid #526577;
+  box-shadow:0 4px 15px #00112333; border-radius:9px; font:13px/1.6 system-ui,sans-serif; overflow-wrap:anywhere;
+}
+.uav3d-registration summary { cursor:pointer; color:#edf5ff; font-weight:650 }
+.uav3d-registration section { margin-top:7px; padding-top:6px; border-top:1px solid #40536a }
+.uav3d-registration strong { display:block; font-size:11px; color:#adc1d7 }
+.uav3d-registration div { display:flex; align-items:center; gap:9px; margin:4px 0 }
+.uav3d-registration i { flex:0 0 25px; border-top:3px solid }
+.uav3d-registration small { color:#d3deea; font-size:11px }
+
+.uav3d-registration .uav3d-measurements {
+  display:block; margin:0 0 7px; line-height:1.45; white-space:pre-line; font-variant-numeric:tabular-nums;
+}
+.uav3d-registration:has(.uav3d-measurements) { max-height:56%; max-width:min(225px,75%); box-sizing:border-box }

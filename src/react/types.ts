@@ -20,7 +20,16 @@ export type ModelPreviewProps = {
   /** Optional host customization after viewer creation; the component owns disposal. */
   onReady?: (viewer:Viewer) => void;
 };
+export interface GeoRegistrationEditorProps {
+  value: import("../geoPresentation.js").GeoRegistrationSettings;
+  branches: import("../geoPresentation.js").GeoRegistrationBranch[];
+  onChange: (patch: import("../geoPresentation.js").GeoRegistrationOptions) => void;
+  busy?: boolean;
+}
+
 export type PresentationEditorProps = {
+  /** Supply live comparison state and patch handler to include the Georegistration tab. */
+  geoRegistration?: GeoRegistrationEditorProps;
   value: PresentationDraft;
   onChange: (value:PresentationDraft) => void;
   models?: PresentationAsset[];

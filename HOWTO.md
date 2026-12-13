@@ -1,5 +1,36 @@
 # How to use UAV Map 3D
 
+## Try the examples
+
+In a checkout, run `npm ci` and `npm run sample`. Open the local URL printed
+by Vite. All three examples use the public package API. The npm archive ships
+the guides and skill. Use the checkout to run the sample pages.
+
+| Page | What to check |
+| --- | --- |
+| `/` | Native telemetry, camera modes, ten platforms and 500 detections at 10 Hz |
+| `/terrain.html` | Synthetic terrain, decoded KLV, comparison, geographic VMTI and flight history |
+| `/presentation.html` | React presentation editor and model preview lifecycle under Strict Mode |
+
+### Review a registration
+
+1. Open **Georegistration and terrain**. Pause in **All** and compare the
+   footprints with their legend. Use **Corrected** to focus on Registration B.
+   Remove and restore B to see how the selection survives missing data.
+2. Return to **All**. In **Decoded KLV**, select **Amendment 0** and reverse
+   the order. Inspect the aircraft heading and the stable branch colors.
+   Compare the source snapshot and effective display in **Presentation model**.
+3. Turn on **Labels** and **Confidence**. Click a geographic target and a
+   numbered correspondence point to inspect their payloads. Toggle vectors,
+   measurements and uncertainty independently.
+4. In **Flight history**, change the lookback window, toggle coverage, and
+   adjust the heat radius. Clear history and reload samples. Try **Single
+   view** to inspect detections independently of comparison.
+5. Switch between the local hills and ellipsoid. Lower the camera to see
+   terrain occlude the drawings. The demo requires no ion token.
+
+See [host integration](INTEGRATION.md) to replace synthetic input and
+[development checks](README.md#development-and-verification) to verify a build.
 
 ## Release
 
@@ -39,76 +70,15 @@ Verify the published version with
 later release step fails, inspect the tag, GitHub release and package version
 before retrying; do not publish a second tarball under the same version.
 
-Version `0.5.0` was tagged before registry publishing was added. To make that
-version available, publish the package once from a clean checkout of the
-existing `v0.5.0` tag:
-
-```sh
-npm ci
-make publish
-```
-
-to log in 
-npm login --scope=@impleotv-pm --registry=https://npm.pkg.github.com --auth-type=legacy --offline=false
-Username - impleotv-pm
-Password - GITHUB_PM token
-
-`make publish` publishes the version in the current `package.json` without
-creating a commit, tag or GitHub release. Check the version and checkout before
-running it; GitHub Packages will reject a version that already exists.
-Do not rerun `make release` to backfill it or move the tag. After it is visible
-in the registry, consumers can use a semver dependency such as `^0.5.0`.
-
 ## Skills
 
-The library includes a portable `uav-map-3d` [Agent Skill](https://agentskills.io/specification)
-for agents integrating scenes, telemetry, detections, map providers, and optional
-React editors. It contains instructions and focused references, and does not
-require a plugin, MCP server, or the CesiumJS skills collection.
-
-Install the library separately using the dependency instructions in
-[README.md](README.md). Installing a skill does not install the library or Cesium.
-
-### Install from GitHub
-
-After the skill files are published to this repository, run this in the consuming
-project and select your agent when prompted:
-
-```sh
-npx skills add impleotv/uav-map-3d --skill uav-map-3d --agent '*'
-```
-
-Run this in a regular terminal to get the standard Skills banner, progress
-indicators, agent/scope selection prompts, and installation summary, just like
-installing the CesiumJS skills. This display is provided by the `skills` CLI;
-no custom installer is needed. When run by an AI agent or through captured output,
-the CLI may suppress the banner and interactive prompts. `--list` only previews
-discovery and does not show a completed installation.
-
-For the same automatic installation flow as `--all`, while selecting only this
-library's skill, use:
-
-```sh
-npx skills add impleotv/uav-map-3d --skill uav-map-3d --agent '*' --yes
-```
-
-This installs the selected skill for all supported agents at project scope and
-skips confirmation prompts, while retaining the CLI's installation output.
-Avoid repository-wide `--all` here: this repository also contains CesiumJS
-development skills, which that option would select along with `uav-map-3d`.
-
-The skill files must be available on the selected repository revision. Private
-repository access uses your existing Git credentials. This change alone does not
-publish a release. To list available skills without installing:
-
-```sh
-npx skills add impleotv/uav-map-3d --list
-```
+The [uav-map-3d skill](skills/uav-map-3d/SKILL.md) guides a coding agent through
+asset hosting, telemetry, decoded amendments, registration, VMTI, history and
+React integration. Install the [library and Cesium](README.md#install) separately.
 
 ### Install the bundled skill
 
-Packages containing this change include the skill alongside their runtime files.
-From the consuming project, after installing such a package:
+Prefer the copy that matches your installed archive. In the consuming project run
 
 ```sh
 npx skills add ./node_modules/@impleotv-pm/uav-map-3d/skills/uav-map-3d --skill uav-map-3d --copy
@@ -126,12 +96,23 @@ must be `<skill-directory>/uav-map-3d/SKILL.md`. Discovery locations and reload
 behavior vary by agent; follow that agent's instructions. Merely installing the
 library into node_modules does not automatically activate the skill.
 
+### Install from GitHub
+
+To use the repository copy, select the named skill so unrelated repository
+skills stay out of the installation. Private repositories use Git credentials.
+
+```sh
+npx skills add impleotv/uav-map-3d --skill uav-map-3d
+```
+
 ### Use and maintain
 
 Example requests after installation:
 
 - “Use the uav-map-3d skill to add an offline UAV scene to this Vite application.”
 - “Display our normalized aircraft telemetry and detection targets on the map.”
+- “Compare decoded amendments and show selected VMTI targets in our details panel.”
+- “Add independent flight path, coverage and heatmap controls to the scene.”
 - “Add the library's React presentation editor using our existing settings store.”
 
 Prefer the bundled skill when matching an installed library revision. A skill
@@ -143,4 +124,4 @@ revision and available exports rather than the version alone.
 
 Maintainers should update the skill with API changes and run `npm run typecheck`
 and `npm run verify:package`. Package verification checks bundled references and
-compiles/builds their TypeScript examples against the packed library.
+typechecks the integration and skill examples against the packed library.

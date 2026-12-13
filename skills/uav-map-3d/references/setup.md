@@ -1,10 +1,10 @@
 # Setup and lifecycle
 
-Install the library separately from the skill, using the application's approved
-package source and a published tag or supplied archive. For Git installations,
-use `github:impleotv/uav-map-3d#<published-tag>`; replace the placeholder with an
-existing release. Existing Git credentials handle private access. Do not put
-tokens in dependency URLs. Git installs build through the package's prepare step.
+Use the host's approved archive or scoped GitHub Packages release. Match the
+installed declarations to the requested API. For an unreleased checkout use
+`npm ci` and `npm pack` in the library, then install the resulting archive
+with its Cesium peer in the consumer. Check the locked archive or revision
+when multiple builds share a version. Keep tokens out of dependency URLs.
 
 Read the installed package's peerDependencies. The source revision accompanying
 this skill requires Cesium 1.148.1. Renderer-only consumers do not require React.
@@ -70,7 +70,9 @@ CSS, JSON, and WASM with appropriate MIME types, and retain third-party notices.
 
 ## Public entry points
 
-- Root: `Scene`, input/configuration types, frustum and target style helpers.
+- The package root exports `Scene`, `DecodedGeoResolver`, input, history,
+  geographic and event types and frustum, target and VMTI style helpers.
+- `/geo-core` provides the shared decoded resolver without loading Cesium.
 - `/models`: model presets, defaults, validation, and presentation resolution;
   this entry does not load Cesium.
 - `/orientation`: model orientation helper for host-owned Cesium previews.

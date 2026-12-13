@@ -97,10 +97,7 @@ telemetry through the host adapter, and stop subscriptions/destroy the scene in
 the effect cleanup. Do not construct a new Scene on every render. The configuration
 editors do not own this host scene or its playback.
 
-## Newer shared controls
-
-Check installed exports/declarations before using these additions; a planned
-release or unchanged local snapshot version does not prove availability:
+## Shared controls
 
 - `PresentationPanel` supplies selection and Save/Reset/Close layout around the
   editor. The host supplies choices, selected key, and action callbacks.
@@ -115,5 +112,42 @@ release or unchanged local snapshot version does not prove availability:
   crosshair and dashed line; the VMTI tab controls detection targets. Validate
   drafts before saving, including Target fields on an inactive tab.
 
-When these exports are absent, use the installed lower-level controls or discuss
-an upgrade if the requested feature requires it. Do not assume unpublished APIs.
+## Live registration controls
+
+Enable [comparison](geography.md) once for the active platform. This controlled
+editor follows the host's choice of platform. Re-read settings when the
+platform changes or either registration event fires. Unsubscribe on unmount.
+
+```tsx
+import {useEffect, useReducer} from "react";
+import type {GeoRegistrationChangeDetail, GeoRegistrationBranchesDetail, Scene}
+  from "@impleotv-pm/uav-map-3d";
+import {GeoRegistrationEditor} from "@impleotv-pm/uav-map-3d/react";
+
+export function Registration({scene, id}: {scene: Scene, id: string}) {
+  const [, refresh] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    const host = scene.viewer.container;
+    const update = (event: Event) => {
+      const detail = (event as CustomEvent<
+        GeoRegistrationChangeDetail | GeoRegistrationBranchesDetail
+      >).detail;
+      if (detail.platformId === id) refresh();
+    };
+    const names = ["uavmap:georegistration-change", "uavmap:georegistration-branches"];
+    for (const name of names) host.addEventListener(name, update);
+    refresh();
+    return () => {
+      for (const name of names) host.removeEventListener(name, update);
+    };
+  }, [scene, id]);
+  const value = scene.getGeoRegistrationOptions(id);
+  return value ? <GeoRegistrationEditor value={value}
+    branches={scene.getGeoRegistrationBranches(id)}
+    onChange={patch => scene.configureGeoRegistration(id, patch)} /> : null;
+}
+```
+
+Alternatively pass the editor props through `PresentationEditor.geoRegistration`.
+Keep these live options separate from saved model drafts. Use host controls for
+single-view VMTI and [history](history.md).

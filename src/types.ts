@@ -62,8 +62,12 @@ export type CameraMode = "orbit" | "follow" | "sensor";
 export type SceneOptions = {
   assetBaseUrl: string;
   cesiumBaseUrl: string;
+  onCorrespondenceSelect?: (detail: import("./geoPresentation.js").CorrespondenceSelectionDetail) => void;
+  onVmtiSelect?: (detail: import("./geoPresentation.js").VmtiSelectionDetail) => void;
   onSelect?: (id: string | null) => void;
   onError?: (message: string) => void;
+  onGeoRegistrationChange?: (detail: import("./geoPresentation.js").GeoRegistrationChangeDetail) => void;
+  onGeoRegistrationBranches?: (detail: import("./geoPresentation.js").GeoRegistrationBranchesDetail) => void;
   onStatus?: (id: string, message: string) => void;
   onCameraMode?: (mode: CameraMode) => void;
 };

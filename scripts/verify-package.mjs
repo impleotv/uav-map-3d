@@ -21,30 +21,51 @@ const consumer=mkdtempSync(path.join(root,".cache","consumer-"));
 const [packed]=JSON.parse(run(npm,["pack","--json","--pack-destination",consumer]));
 const names=new Set(packed.files.map(file=>file.path));
 const skillRoot="skills/uav-map-3d";
-const skillDocs=["SKILL.md","references/setup.md","references/platforms-and-targets.md","references/map-configuration.md","references/react.md"];
-for(const name of ["HOWTO.md",...skillDocs.map(name=>`${skillRoot}/${name}`)])
+const guides=["README.md","INTEGRATION.md","RENDERER.md","REACT.md","HOWTO.md"];
+const skillDocs=["SKILL.md","references/setup.md","references/platforms-and-targets.md",
+  "references/geography.md","references/history.md","references/map-configuration.md","references/react.md"];
+const bundledDocs=[...guides,...skillDocs.map(name=>`${skillRoot}/${name}`)];
+for(const name of bundledDocs)
   assert.ok(names.has(name),`Missing packed skill/documentation file ${name}`);
 assert.ok(names.has("CHANGELOG.md"), "Missing packed CHANGELOG.md");
 assert.ok(names.has("dist/react/MapEditor.js"), "Missing packed MapEditor");
 assert.ok(names.has("dist/react/theme.css"), "Missing packed editor theme stylesheet");
-for(const name of ["dist/react/index.js","dist/react/index.d.ts","dist/react/PresentationEditor.js","dist/react/ModelPreview.js","dist/react/types.d.ts","dist/react/presentation.css","dist/index.js","dist/index.d.ts","dist/models.d.mts","dist/orientation.d.mts","dist/vite.mjs","dist/vite.d.mts","dist/styles.css","assets/geoid/NOTICE.txt","assets/geoid/egm96_15.gtx","NOTICE.md"])
+for(const name of ["dist/react/index.js","dist/react/index.d.ts","dist/react/PresentationEditor.js","dist/react/ModelPreview.js","dist/react/types.d.ts","dist/react/presentation.css","dist/index.js","dist/index.d.ts","dist/geoPresentation.d.ts","dist/GroundOverlay.js","dist/HistoryLayer.js","dist/historyData.js","dist/historyHeatmap.js","dist/geo-core/index.js","dist/geo-core/index.d.ts","dist/decodedPlatform.js","dist/GeoVmtiLayer.js","dist/GeoDiagnosticsLayer.js","dist/geoDiagnostics.js","dist/models.d.mts","dist/orientation.d.mts","dist/vite.mjs","dist/vite.d.mts","dist/styles.css","assets/geoid/NOTICE.txt","assets/geoid/egm96_15.gtx","NOTICE.md"])
   assert.ok(names.has(name),`Missing packed file ${name}`);
 assert.ok(![...names].some(name=>name.startsWith("src/") || name.startsWith("test/")));
 writeFileSync(path.join(consumer,"package.json"),JSON.stringify({private:true,type:"module"}));
 const {peerDependencies} = JSON.parse(readFileSync(path.join(root,"package.json"),"utf8"));
 run(npm,["install","--ignore-scripts","--no-audit","--no-fund",path.join(consumer,packed.filename),`cesium@${peerDependencies.cesium}`],consumer);
+writeFileSync(path.join(consumer,"check-decoded.mjs"),`
+import {DecodedGeoResolver} from "@impleotv-pm/uav-map-3d/geo-core";
+import assert from "node:assert/strict";
+const source=new DecodedGeoResolver("offline");
+source.update({klv:{23:41,24:-105,101:[{143:"reg-a",98:{},23:42}]}});
+assert.deepEqual(source.resolve().model.branches.map(b=>b.id),["original","reg-a"]);
+`);
+run("check-decoded.mjs",[],consumer);
 mkdirSync(path.join(consumer,"sample"));
 // Compile the actual bundled Markdown examples, so documentation cannot drift
 // independently of a separate, hand-maintained example fixture.
-const installedSkill=path.join(consumer,"node_modules/@impleotv-pm/uav-map-3d",skillRoot);
+const installed=path.join(consumer,"node_modules/@impleotv-pm/uav-map-3d");
 const skillExamples=[];
-for(const doc of skillDocs) {
-  const content=readFileSync(path.join(installedSkill,doc),"utf8");
-  for(const [,href] of content.matchAll(/\[[^\]]+\]\(([^)]+)\)/g)) {
-    if(/^(?:https?:|#)/.test(href)) continue;
-    const target=path.posix.normalize(path.posix.join(skillRoot,path.posix.dirname(doc),href.split("#")[0]));
-    assert.ok(target.startsWith(`${skillRoot}/`) && names.has(target),`Unbundled skill reference: ${doc} -> ${href}`);
+for(const doc of bundledDocs) {
+  const content=readFileSync(path.join(installed,doc),"utf8");
+  const skill=doc.startsWith(`${skillRoot}/`);
+  for(const [,href] of content.matchAll(/\[[^\]\n]+\]\(([^)]+)\)/g)) {
+    if(/^https?:/.test(href)) continue;
+    const [file,fragment]=href.split("#");
+    const target=file ? path.posix.join(path.posix.dirname(doc),file) : doc;
+    assert.ok(names.has(target) && (!skill || target.startsWith(`${skillRoot}/`)),
+      `Unbundled reference: ${doc} -> ${href}`);
+    if(fragment) {
+      const headings=readFileSync(path.join(installed,target),"utf8").matchAll(/^#{1,6} (.+)$/gm);
+      const anchors=Array.from(headings,([,title])=>title.trim().toLowerCase().replace(/[^\w -]/g,"").replaceAll(" ","-"));
+      assert.ok(anchors.includes(fragment),`Missing heading: ${doc} -> ${href}`);
+    }
   }
+  // Other guides also include fragments that depend on surrounding application code.
+  if(!skill && doc!=="INTEGRATION.md") continue;
   for(const [index,match] of [...content.matchAll(/^```(ts|tsx)\r?\n([\s\S]*?)^```/gm)].entries()) {
     const [,extension,code]=match;
     skillExamples.push({name:`skill-${path.basename(doc,".md")}-${index}.${extension}`,code,extension});
@@ -61,19 +82,24 @@ writeFileSync(path.join(consumer,"sample/skill-renderer.html"),`<!doctype html>
 import {mountScene} from './skill-setup-0.ts';
 import {updateAircraft} from './skill-platforms-and-targets-0.ts';
 import {applyOfflineMap} from './skill-map-configuration-0.ts';
+import {startComparison} from './skill-geography-0.ts';
+import {loadHistory} from './skill-history-0.ts';
 const mounted=mountScene(document.querySelector('#scene'));
 const remove=updateAircraft(mounted.scene);
+const stop=startComparison(mounted.scene,"survey",console.log);
+loadHistory(mounted.scene,"survey");
 applyOfflineMap(mounted.scene).catch(console.error);
-window.addEventListener('pagehide',()=>{remove();mounted.dispose();},{once:true});
+window.addEventListener('pagehide',()=>{stop();remove();mounted.dispose();},{once:true});
 </script></body></html>`);
-for(const name of ["index.html","main.ts","assets.d.ts"]) copyFileSync(path.join(root,"sample",name),path.join(consumer,"sample",name));
-writeFileSync(path.join(consumer,"vite.config.mjs"),'import {fileURLToPath} from "node:url";\nimport {uavMap3dAssets} from "@impleotv-pm/uav-map-3d/vite";\nexport default {base:"./",plugins:[uavMap3dAssets()],build:{rollupOptions:{input:["index.html","skill-renderer.html"].map(name=>fileURLToPath(new URL("./sample/"+name,import.meta.url)))}}};\n');
+for(const name of ["index.html","main.ts","assets.d.ts","terrain.html","terrain.ts","terrain.css"]) copyFileSync(path.join(root,"sample",name),path.join(consumer,"sample",name));
+writeFileSync(path.join(consumer,"vite.config.mjs"),'import {fileURLToPath} from "node:url";\nimport {uavMap3dAssets} from "@impleotv-pm/uav-map-3d/vite";\nexport default {base:"./",plugins:[uavMap3dAssets()],build:{rollupOptions:{input:["index.html","skill-renderer.html","terrain.html"].map(name=>fileURLToPath(new URL("./sample/"+name,import.meta.url)))}}};\n');
 writeFileSync(path.join(consumer,"tsconfig.json"),JSON.stringify({compilerOptions:{target:"ES2022",module:"ESNext",moduleResolution:"Bundler",strict:true,noEmit:true,skipLibCheck:true,lib:["ES2022","DOM"]},include:["sample/**/*.ts"]}));
 run(path.join(path.dirname(require.resolve("typescript/package.json")),"bin/tsc"),["-p","tsconfig.json"],consumer);
 const vite=path.join(path.dirname(require.resolve("vite/package.json")),"bin/vite.js");
 run(vite,["build","sample","--config","vite.config.mjs"],consumer);
 const output=path.join(consumer,"sample","dist");
 assert.ok(existsSync(path.join(output,"skill-renderer.html")));
+assert.ok(existsSync(path.join(output,"terrain.html")));
 for(const name of ["index.html","cesium/LICENSE.md","cesium/ThirdParty.json","cesium/ThirdParty.extra.json","cesium/Workers/createGeometry.js","cesium/ThirdParty/draco_decoder.wasm","cesium/ThirdParty/basis_transcoder.wasm","cesium/Widgets/widgets.css","cesium/Assets/approximateTerrainHeights.json","scene/geoid/NOTICE.txt"])
   assert.ok(existsSync(path.join(output,name)),`Missing consumer asset ${name}`);
 assert.equal(createHash("sha256").update(readFileSync(path.join(output,"scene/geoid/egm96_15.gtx"))).digest("hex"),"c02a6eb70a7a78efebe5adf3ade626eb75390e170bb8b3f36136a2c28f5326a0");
@@ -112,4 +138,4 @@ run(vite,["build","sample","--config","vite.config.mjs"],consumer);
 assert.ok(existsSync(path.join(output,"presentation.html")));
 assert.ok(existsSync(path.join(output,"skill-react.html")));
 console.log("Optional React consumer types and production UI build verified.");
-console.log("Bundled skill references and renderer/React examples verified against the packed library.");
+console.log("Guide links, integration examples and bundled renderer/React skill examples verified against the packed library.");

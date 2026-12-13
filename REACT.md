@@ -174,3 +174,56 @@ Use `sceneConfigError` for draft validation. The editor never contacts a backend
 The lower-level `MapEditor` and existing optional `mapConfig` props remain
 supported. Applications with the complete settings UI should use
 `SceneConfigEditor` to avoid duplicating those controls.
+
+## Registration controls
+
+Pass the optional `geoRegistration` prop to `PresentationEditor` to add a
+**Georegistration** tab, or render `GeoRegistrationEditor` from the same
+`/react` entry point. Omit the prop to keep the four original tabs.
+
+In a component with the current `scene`, platform `id` and presentation draft,
+derive the optional prop on each render. Spread the remaining editor props
+from the host. See the [complete subscription example](skills/uav-map-3d/references/react.md#live-registration-controls)
+for a standalone component with listener cleanup.
+
+```tsx
+import type {Scene} from "@impleotv-pm/uav-map-3d";
+import {PresentationEditor, type PresentationEditorProps} from "@impleotv-pm/uav-map-3d/react";
+
+export function PlatformSettings({scene, id, editor}: {
+  scene: Scene;
+  id: string;
+  editor: Omit<PresentationEditorProps, "geoRegistration">;
+}) {
+  const value = scene.getGeoRegistrationOptions(id);
+  return <PresentationEditor {...editor} geoRegistration={value && {
+    value, branches: scene.getGeoRegistrationBranches(id), busy: editor.busy,
+    onChange: patch => scene.configureGeoRegistration(id, patch)
+  }} />;
+}
+```
+
+Enable comparison in the scene first. Refresh these controlled props from
+`onGeoRegistrationChange` and `onGeoRegistrationBranches` for the active
+platform. The controls send live patches for mode, corrections, focus, corner
+rays, legend and branch styles. The host owns persistence separately from
+the presentation draft. Use `busy` to disable edits during a save.
+
+The **Geographic VMTI** section of the optional Georegistration tab switches
+between the native frame and snapshot targets. Choose **Snapshot** to inherit
+each source setting, or **Show** or **Hide** to override a layer. The source
+master switch and the existing platform VMTI visibility setting still apply.
+The original **VMTI** tab controls marker size and line width. See the
+[renderer guide](RENDERER.md#geographic-vmti) for selection callbacks.
+
+**Registration diagnostics** in the Georegistration tab lets a host opt into the
+snapshot's correspondence points, correction vectors, measurements and
+uncertainty. Select **Snapshot**, **Show** or **Hide** for each. Clearing **Use
+snapshot diagnostics** sends `{ diagnostics: null }` and keeps VMTI preferences
+intact. Handle point clicks through the scene's `onCorrespondenceSelect` callback
+or the [container event](RENDERER.md#registration-diagnostics).
+
+For single view, use host controls wired to `scene.configureGeoVmti(id, options)`.
+[Flight history](RENDERER.md#terrain-history) is independent of comparison.
+Patch `configureHistory` from the host and refresh local UI from
+`getHistoryOptions` and `getPlatformHistory` after each write.

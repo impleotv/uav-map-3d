@@ -37,3 +37,12 @@ host's token input and avoid logging or embedding private credentials.
 Use offline mode for a provider-independent integration smoke test, then test the
 user's intended providers with their own credentials. Keep Cesium/provider credits
 visible and check network requests when validating an offline application.
+
+## Terrain overlays
+
+Test [registration layers](geography.md) and [history](history.md) against
+the configured globe terrain and the ellipsoid. Ridges can occlude graphics.
+Check the view from above before diagnosing missing data. Ground primitive
+support affects coverage fills and heatmap rendering. On fallback devices
+expect sampled outlines and density points. Avoid disabling globe depth
+testing to make hidden features appear.

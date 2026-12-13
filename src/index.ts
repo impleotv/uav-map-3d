@@ -4,3 +4,7 @@ export type * from "./modelTypes.js";
 export { defaultFrustumStyle, normalizeFrustumStyle } from "./frustumStyle.mjs";
 export { defaultTargetStyle, normalizeTargetStyle } from "./targetStyle.mjs";
 export { defaultVmtiStyle, normalizeVmtiStyle } from "./vmtiStyle.mjs";
+export type * from "./geoPresentation.js";
+export { DecodedGeoResolver } from "./geo-core/index.js";
+export type { DecodedKlv, DecodedGeoUpdate, ResolvedGeography, GeoRegistrationInput, GeoDiagnosticsInput } from "./geo-core/index.js";
+export type { DecodedPlatformUpdate } from "./decodedPlatform.js";

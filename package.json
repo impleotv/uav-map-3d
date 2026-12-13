@@ -18,6 +18,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./geo-core": {
+      "types": "./dist/geo-core/index.d.ts",
+      "import": "./dist/geo-core/index.js"
+    },
     "./models": {
       "types": "./dist/models.d.mts",
       "import": "./dist/models.mjs"
@@ -46,6 +50,7 @@
     "NOTICE.md",
     "REACT.md",
     "RENDERER.md",
+    "INTEGRATION.md",
     "HOWTO.md",
     "skills/uav-map-3d"
   ],
@@ -53,6 +58,8 @@
     "**/*.css"
   ],
   "scripts": {
+    "geo:sync": "node scripts/sync-geo-core.mjs",
+    "geo:check": "node scripts/sync-geo-core.mjs --check",
     "build": "tsc -p tsconfig.json && node scripts/copy-support.mjs",
     "typecheck": "npm run build && tsc -p tsconfig.sample.json",
     "prepare": "npm run build",

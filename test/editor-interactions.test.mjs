@@ -12,7 +12,7 @@ test("shared editors retain tab drafts, validate hidden fields and own preview l
   globalThis.previewLifecycle={mounts:0,unmounts:0};
   const {createRoot}=await import("react-dom/client");
   const root=createRoot(document.getElementById("root"));
-  const server=await createServer({configFile:false,server:{middlewareMode:true},appType:"custom",plugins:[{
+  const server=await createServer({configFile:false,server:{middlewareMode:true,ws:false},optimizeDeps:{noDiscovery:true},appType:"custom",plugins:[{
     name:"preview-lifecycle-fixture",enforce:"pre",load(id){
       if(id.replaceAll("\\","/").endsWith("/dist/react/ModelPreview.js"))return 'import React,{useEffect} from "react";export default function Preview(){useEffect(()=>{globalThis.previewLifecycle.mounts++;return()=>{globalThis.previewLifecycle.unmounts++;};},[]);return React.createElement("div",{"data-preview":true},"Preview");}';
     }
@@ -78,6 +78,41 @@ test("shared editors retain tab drafts, validate hidden fields and own preview l
     await click(button("VMTI"));
     assert.equal(document.querySelector('[role="tabpanel"]:not([hidden])').textContent,"Host vmti controls");
     assert.equal(document.querySelector('[aria-label="VMTI line thickness"]'),null);
+
+    const patches=[];
+    const geoRegistration={
+      value:{mode:"all",legend:true,frustum:"original",branches:null},
+      branches:["original","reg-a"].map(id=>({id,label:id,visible:true,shown:true,selected:id==="reg-a",
+        validity:{footprints:true,center:true},color:"#00ff00",dashed:false,footprintShown:true,centerShown:true})),
+      onChange:patch=>patches.push(patch)
+    };
+    await render(React.createElement(PresentationEditor,{value,onChange(){},geoRegistration,showPreview:false}));
+    await click(button("Georegistration"));
+    const [legend,branch,dashed]=document.querySelectorAll('.uav3d-registration-editor input[type="checkbox"]');
+    await click(legend);
+    await click(branch);
+    await click(dashed);
+    await click(button("Reset branch style"));
+    assert.deepEqual(patches,[{legend:false},{branches:[],branchId:"original"},
+      {styles:{"reg-a":{dashed:true}}},{styles:{"reg-a":null}}]);
+    await click(document.querySelector(".uav3d-registration-editor details input"));
+    assert.deepEqual(patches.at(-1),{vmti:{}});
+    geoRegistration.value.vmti={enabled:true};
+    await render(React.createElement(PresentationEditor,{value,onChange(){},geoRegistration,showPreview:false}));
+    const vmti=document.querySelector(".uav3d-registration-editor details select");
+    await act(async()=>{vmti.value="false";vmti.dispatchEvent(new Event("change",{bubbles:true}));});
+    assert.deepEqual(patches.at(-1),{vmti:{enabled:false}});
+    const diagnostics=document.querySelector(".uav3d-registration-editor details:last-child");
+    await click(diagnostics.querySelector("input"));
+    assert.deepEqual(patches.at(-1),{diagnostics:{}});
+    geoRegistration.value.diagnostics={};
+    await render(React.createElement(PresentationEditor,{value,onChange(){},geoRegistration,showPreview:false}));
+    const vectors=diagnostics.querySelectorAll("select")[1];
+    await act(async()=>{vectors.value="true";vectors.dispatchEvent(new Event("change",{bubbles:true}));});
+    assert.deepEqual(patches.at(-1),{diagnostics:{correctionVectors:true}});
+    await render(React.createElement(PresentationEditor,{value,onChange(){},showPreview:false}));
+    assert.equal(button("Georegistration"),undefined);
+    assert.equal(button("Model").getAttribute("aria-selected"),"true");
 
     let config={imageryMode:"bing",ion:{accessToken:"token",bingAerial:true,worldTerrain:true}},saved;
     const map=()=>React.createElement(SceneConfigEditor,{value:config,onChange:next=>{config=next;root.render(map());},assets:[{id:"terrain",kind:"terrain",name:"Local terrain"}],onSave:()=>{saved=config;},onCancel(){},onRegisterFolder:async()=>{throw new Error("Folder unavailable");}});

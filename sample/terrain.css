@@ -1,0 +1,84 @@
+* { box-sizing:border-box }
+body { margin:0; background:#0f1c29; color:#ecf4fc; font:14px/1.45 system-ui,sans-serif; accent-color:#57d6c4 }
+header,.buttons,.panel div,label,form:not([hidden]) { display:flex; align-items:center; gap:6px }
+header { height:62px; padding:0 18px; gap:20px; border-bottom:1px solid #344356 }
+a,summary,#status { color:#80dfd4; text-decoration:none; font-weight:600 }
+h1 { font-size:18px; margin-right:auto }
+main { display:grid; grid-template-columns:minmax(0,1fr) 350px; height:calc(100dvh - 62px) }
+#scene { min-height:0; overflow:hidden }
+aside { overflow:auto; padding:18px; border-left:1px solid #344356 }
+h2 { margin:20px 0 10px; color:#a6b9cf; font-size:11px; text-transform:uppercase; letter-spacing:.14em }
+h2:first-child { margin-top:0 }
+button, select, #url { min-width:0; font:600 12px system-ui; padding:9px 6px; color:inherit; background:#1e3044; border:1px solid #3b5169; border-radius:6px; cursor:pointer; flex:1 }
+button:hover,select:hover { border-color:#80dfd4 }
+button[aria-pressed=true] { color:#0f1c29; border-color:transparent; background:var(--color,#80dfd4) }
+button:disabled { opacity:.45 }
+select { width:100%; font-size:14px }
+#pause { flex:0 0 82px }
+.panel { background:#182a3d; padding:12px; margin-top:12px; border-radius:8px }
+.panel div { justify-content:space-between }
+#valid { font-size:12px; color:#bdccdc }
+dl { display:grid; grid-template-columns:auto 1fr; gap:6px; margin:10px 0 0; font-size:12px }
+dd { margin:0; text-align:right; font-variant-numeric:tabular-nums }
+p,dt { color:#afc1d5 }
+p { font-size:12px; margin:8px 0 }
+#errors { color:#ffad99 }
+.grid { display:grid; grid-template-columns:1fr 1fr; gap:7px; margin-bottom:12px }
+label { font-size:13px }
+.slider { display:grid; grid-template-columns:87px 1fr 48px; height:29px }
+.slider input { width:100%; min-width:0 }
+output { text-align:right; font-variant-numeric:tabular-nums }
+details,form { margin-top:12px }
+summary { cursor:pointer }
+pre { background:#091422; padding:10px; max-height:290px; overflow:auto; font-size:12px }
+@media(max-width:790px) {
+  main { display:block; height:auto }
+  #scene { height:55dvh; min-height:340px }
+  header { gap:9px; padding:0 10px; font-size:12px }
+  h1 { font-size:14px }
+  #status { display:none }
+}
+
+#branches { margin:10px 0; display:grid; gap:4px }
+#branches > div { display:flex; gap:7px; align-items:center }
+#branches button { display:flex; align-items:center; gap:9px; padding:6px 10px; background:transparent; border-color:transparent }
+#branches button[aria-pressed=true] { color:white; background:#22384c; border-color:#476077 }
+#branches i { width:24px; border-top:3px solid var(--color) }
+#branches small { margin-left:auto; font-weight:500; color:#b8c8d8 }
+#styleOptions { border:0; margin:12px 0; padding:0; display:grid; grid-template-columns:1fr 1fr; gap:8px }
+#styleOptions input[type=color] { width:52px; height:30px; padding:1px; border:1px solid #49637d; background:none }
+#styleOptions button { grid-column:1/-1 }
+#stylePanel summary { font-size:13px }
+#scene { position:relative }
+
+#metadata { border-block:1px solid #344356; padding:10px 0; font-size:13px }
+#metadata label { margin:10px 0 5px }
+#metadata select { font-size:13px }
+#metadata #effective { color:#dfeefc; font-variant-numeric:tabular-nums }
+#fields { max-height:220px }
+
+#views { background:#081625; padding:3px; border-radius:8px; margin:0 0 10px }
+#views button { border:none; background:transparent; font-size:13px }
+#views button[aria-pressed=true] { background:#223e51; color:#8cf2e4 }
+#modes[hidden], #branches[hidden] { display:none }
+#events, #inspect { font-size:13px }
+#events details { padding-left:10px }
+#modelView { margin-top:10px; font-size:13px }
+#available, #provenance { color:#9de6db }
+#singleNote { margin:12px 0; line-height:1.55 }
+#registrationDiagnostics { margin-top:20px }
+
+#history { padding:11px 13px 13px; border:1px solid #354c63; border-radius:9px; background:#122334 }
+#history summary { font-weight:650 }
+.historyRows { display:grid; gap:5px; margin:10px 0 }
+.historyRows i { width:22px; height:8px; border-radius:2px; margin-right:4px }
+.historyRows output { margin-left:auto; color:#afc1d5; font-size:12px }
+.historyRows label:has(:not(:checked)[type=checkbox]) { opacity:.65 }
+.route { border-top:3px solid #39dceb; transform:translateY(3px) }
+.coverage { border:1px solid #c0a5ff; background:#b9a3ff45 }
+.heat { background:linear-gradient(90deg,#1e5fdc,#00d6df,#6aeb76,#ffdb3f,#ff4829) }
+#history .slider { display:grid; grid-template-columns:78px minmax(0,1fr) 47px }
+#history .slider input { width:100%; min-width:0 }
+#history .scale { display:flex; align-items:center; gap:10px; margin:6px 0; color:#b8c8d8; font-size:11px }
+.scale i { height:5px; border-radius:5px; flex:1 }
+#history .buttons button { padding:7px 5px }

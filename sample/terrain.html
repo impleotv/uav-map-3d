@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Georegistration and terrain · UAV Map 3D</title>
+  <link rel="stylesheet" href="./terrain.css">
+</head>
+<body>
+<header><a href="./">← UAV Map 3D</a><h1>Georegistration and terrain</h1>
+  <span id="status">Loading terrain</span><button id="pause">Pause</button></header>
+<main>
+  <section id="scene" aria-label="Cesium terrain view"></section>
+  <aside>
+    <h2>Georegistration</h2>
+    <div class="buttons" id="views">
+      <button id="compare" aria-pressed="true">Comparison</button>
+      <button id="single" aria-pressed="false">Single view</button>
+    </div>
+    <p id="singleNote" hidden>Footprint, frame center and geographic targets follow the selected local set. Comparison is off.</p>
+    <div class="buttons" id="modes">
+      <button data-mode="original">Original</button><button data-mode="corrected">Corrected</button><button data-mode="all">All</button>
+    </div>
+    <div id="branches"></div>
+    <div class="grid">
+      <label><input type="checkbox" id="legend" checked>Legend</label>
+      <label><input type="checkbox" id="contrast" checked>Contrast</label>
+    </div>
+    <details id="history" open>
+      <summary>Flight history</summary>
+      <div class="historyRows">
+        <label><input type="checkbox" checked data-history="path"><i class="route"></i>Platform path<output id="pathCount"></output></label>
+        <label><input type="checkbox" checked data-history="areas"><i class="coverage"></i>Coverage<output id="areaCount"></output></label>
+        <label><input type="checkbox" checked data-history="heatmap"><i class="heat"></i>Heatmap<output id="heatCount"></output></label>
+      </div>
+      <label class="slider">Lookback<input id="lookback" type="range" min="1" max="8" value="8"><output id="minutes"></output></label>
+      <label class="slider">Heat radius<input id="radius" type="range" min="25" max="150" step="5" value="85"><output id="meters"></output></label>
+      <div class="scale"><span>Low</span><i class="heat"></i><span>High</span></div>
+      <p>Earlier flight samples. Violet outlines show past footprints. Heat shows weighted observation density.</p>
+      <div class="buttons"><button id="historyClear">Clear history</button><button id="historyLoad">Reload samples</button></div>
+    </details>
+    <section class="panel">
+      <div><strong id="active"></strong><span id="valid"></span></div>
+      <dl>
+        <dt>Targets shown</dt><dd id="available"></dd>
+        <dt>Target source</dt><dd id="provenance"></dd>
+        <dt>Frame center</dt><dd id="location"></dd>
+        <dt>Reported elevation</dt><dd id="reported"></dd>
+        <dt>Terrain at center</dt><dd id="surface"></dd>
+      </dl>
+    </section>
+    <details id="metadata" open>
+      <summary>Decoded KLV · live input</summary>
+      <label for="amend">Aircraft telemetry</label>
+      <select id="amend">
+        <option value="-1">Root local set</option>
+        <option value="0">Amendment 0</option>
+        <option value="1">Amendment 1</option>
+      </select>
+      <p id="effective"></p>
+      <div class="buttons"><button id="partial">Heading only +15°</button><button id="reverse">Reverse order</button></div>
+      <p id="packet"></p>
+      <details id="raw"><summary>Decoded input</summary><pre id="fields" tabindex="0"></pre></details>
+    </details>
+    <details id="events">
+      <summary>Registration events</summary>
+      <p id="eventCount"></p>
+      <details><summary>Latest settings change</summary><pre id="lastChange" tabindex="0"></pre></details>
+      <details><summary>Latest branch update</summary><pre id="lastBranches" tabindex="0"></pre></details>
+    </details>
+    <details id="inspect"><summary>Presentation model</summary>
+      <select id="modelView" aria-label="Model to inspect">
+        <option value="effective">Effective display</option>
+        <option value="source">Source snapshot</option>
+        <option value="history">Flight history</option>
+        <option value="descriptors">Branch descriptors</option>
+      </select>
+      <pre id="json" tabindex="0"></pre>
+    </details>
+    <section id="registrationDiagnostics">
+    <h2>Registration diagnostics</h2>
+    <div id="diagnostics" class="grid">
+      <label><input type="checkbox" data-layer="correspondences" checked>Point markers</label>
+      <label><input type="checkbox" data-layer="correctionVectors" checked>Correction vectors</label>
+      <label><input type="checkbox" data-layer="measurements" checked>Measurements</label>
+      <label><input type="checkbox" data-layer="uncertainty" checked>Uncertainty</label>
+    </div>
+    <p>Arrows run from Original to each correction. Dashed rings show reported uncertainty.</p>
+    </section>
+    <section class="panel" aria-live="polite">
+      <div><strong id="picked">Map selection</strong><span id="count"></span></div>
+      <p id="hint">Click a numbered correspondence or a VMTI target to inspect its selection event.</p>
+      <details id="selection" hidden><summary>Selection event</summary><pre id="payload"></pre></details>
+    </section>
+    <h2>VMTI detections</h2>
+    <div id="vmti" class="grid">
+      <label><input type="checkbox" data-layer="enabled" checked>Show targets</label>
+      <label><input type="checkbox" data-layer="tooltips" checked>Tooltips</label>
+      <label><input type="checkbox" data-layer="centroids" checked>Centroids</label>
+      <label><input type="checkbox" data-layer="boundingBoxes" checked>Boxes</label>
+      <label><input type="checkbox" data-layer="boundaries" checked>Boundaries</label>
+      <label><input type="checkbox" data-layer="labels">Labels</label>
+      <label><input type="checkbox" data-layer="classification" checked>Classification</label>
+      <label><input type="checkbox" data-layer="confidence">Confidence</label>
+    </div>
+    <details id="stylePanel">
+      <summary>Selected branch style</summary>
+      <fieldset id="styleOptions">
+        <label>Color <input type="color" id="branchColor"></label>
+        <label><input type="checkbox" id="branchDash">Dashed</label>
+        <label><input type="checkbox" id="branchFootprint">Footprint</label>
+        <label><input type="checkbox" id="branchCenter">Frame center</label>
+        <label><input type="checkbox" id="branchFill">Fill</label>
+        <label><input type="checkbox" id="branchLine">Center line</label>
+        <button id="inherit">Use shared settings</button>
+      </fieldset>
+    </details>
+    <h2>Corner rays</h2>
+    <select id="frustum" aria-label="Corner rays">
+      <option value="original">Original sensor</option><option value="selected">Selected registration</option>
+      <option value="all">All visible registrations</option><option value="off">Off</option>
+    </select>
+    <p id="rayNote"></p>
+    <h2>Surface</h2>
+    <select aria-label="Terrain provider" id="terrain">
+      <option value="ridge">Synthetic hills · offline</option>
+      <option value="flat">WGS84 ellipsoid</option>
+      <option value="custom">Configured terrain URL</option>
+    </select>
+    <form hidden id="provider"><input id="url" type="url" required aria-label="Terrain URL" placeholder="https://…/terrain/"><button>Load</button></form>
+    <p id="note">Synthetic contours every 20 m. Terrain heights use the ellipsoid.</p>
+    <div role="alert" id="errors"></div>
+    <h2>Camera</h2>
+    <div class="buttons" id="camera">
+      <button data-view="top">Top-down</button><button data-view="oblique">Oblique</button>
+      <button data-view="low">Low angle</button><button data-view="fit">Fit platform</button>
+    </div>
+    <h2>Ground overlays</h2>
+    <div class="grid">
+      <label><input type="checkbox" id="footprints" checked>Footprint</label>
+      <label><input type="checkbox" id="fill" checked>Fill</label>
+      <label><input type="checkbox" id="frameCenters" checked>Frame center</label>
+      <label><input type="checkbox" id="centerLine" checked>Center line</label>
+    </div>
+    <label class="slider">Outline<input type="range" id="outlineWidth" min="1" max="9" value="3"><output></output></label>
+    <label class="slider">Fill opacity<input type="range" id="fillOpacity" min="0" max="0.8" step="0.05" value="0.1"><output></output></label>
+    <label class="slider">Marker<input type="range" id="markerSize" min="8" max="48" value="18"><output></output></label>
+    <h2>Scenario</h2>
+    <div class="buttons"><button id="remove">Remove B</button><button id="reset">Restore</button></div>
+    <p>Select Registration B and remove it to test availability. Restore returns to the initial comparison.</p>
+  </aside>
+</main>
+<script type="module" src="./terrain.ts"></script>
+</body>
+</html>

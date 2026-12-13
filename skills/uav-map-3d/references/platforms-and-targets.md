@@ -1,5 +1,10 @@
 # Platforms and targets
 
+Choose `targetLocation` for the reported ST 0601 crosshair, `targetFrame`
+for native detections, and [geographic VMTI](geography.md) for detections
+associated with registrations. The crosshair remains independent. Configure
+[history](history.md) separately after creating the platform.
+
 Supply normalized `Platform` values through the public API. This example adds one
 aircraft and a geographically located detection; invoke it with an existing Scene.
 

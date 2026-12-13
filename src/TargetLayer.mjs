@@ -1,11 +1,42 @@
-import {Color, Material, PolylineCollection, PointPrimitiveCollection, Cartesian2} from "cesium";
+import {Color, Material, PolylineCollection, PointPrimitiveCollection, Cartesian2, ScreenSpaceEventType} from "cesium";
+import {diagnosticHit} from "./GeoDiagnosticsLayer.js";
+import {vmtiHit} from "./GeoVmtiLayer.js";
 import {footprintProjection,placeTarget,targetSurfacePoints} from "./targetGeometry.mjs";
 import {smoothGroundGeometry,equalGroundGeometry} from "./groundMotion.mjs";
 import {defaultVmtiStyle} from "./vmtiStyle.mjs";
 
 const styleKeys = Object.keys(defaultVmtiStyle);
 export class TargetLayer {
-  constructor(viewer) {
+  /** @param {import("cesium").Viewer} viewer
+   * @param {((detail:import("./geoPresentation.js").VmtiSelectionDetail)=>void)=} onVmtiSelect
+   * @param {((detail:import("./geoPresentation.js").CorrespondenceSelectionDetail)=>void)=} onCorrespondenceSelect */
+  constructor(viewer,onVmtiSelect,onCorrespondenceSelect) {
+    this.geoPlatforms=new Set();
+    const handler=viewer.screenSpaceEventHandler;
+    if(handler) {
+      const left=ScreenSpaceEventType.LEFT_CLICK;
+      const previous=handler.getInputAction(left);
+      const click=event=>{
+        const picked=this.geoPlatforms.size ? this.pick(event.position) : null;
+        const vmti=this.visible && vmtiHit(picked);
+        const diagnostic=diagnosticHit(picked);
+        const data=vmti?.detail ?? diagnostic?.point;
+        if(!data) {
+          if(!diagnostic)return previous?.(event);
+          return;
+        }
+        const type=vmti?"uavmap:vmti-select":"uavmap:correspondence-select";
+        viewer.container.dispatchEvent(new CustomEvent(type,{detail:structuredClone(data),bubbles:true,composed:true}));
+        const select=vmti?onVmtiSelect:onCorrespondenceSelect;
+        select?.(structuredClone(data));
+      };
+      handler.setInputAction(click,left);
+      this.restoreClick=()=>{
+        if(handler.getInputAction(left)!==click)return;
+        if(previous)handler.setInputAction(previous,left);
+        else handler.removeInputAction(left);
+      };
+    }
     this.viewer=viewer;this.visible=true;this.frames=new Map();this.items=new Map();this.free=[];
     this.lines=viewer.scene.primitives.add(new PolylineCollection());
     this.points=viewer.scene.primitives.add(new PointPrimitiveCollection());
@@ -14,30 +45,59 @@ export class TargetLayer {
     if(typeof document!=="undefined") {
       this.tooltip=document.createElement("div");
       this.tooltip.className="scene-target-tooltip";this.tooltip.hidden=true;
-      Object.assign(this.tooltip.style,{position:"fixed",pointerEvents:"none",zIndex:"1000",background:"#14202fee",color:"white",padding:"6px 9px",borderRadius:"4px",font:"12px system-ui",maxWidth:"340px"});
+      Object.assign(this.tooltip.style,{position:"fixed",pointerEvents:"none",zIndex:"1000",background:"#14202fee",color:"white",padding:"6px 9px",borderRadius:"4px",font:"12px system-ui",maxWidth:"min(340px, 85vw)",whiteSpace:"pre-line",overflowWrap:"anywhere"});
       viewer.container.appendChild(this.tooltip);
       this.move=event=>{
         this.pointer={x:event.clientX,y:event.clientY};
         if(this.hoverFrame)return;
         this.hoverFrame=requestAnimationFrame(()=>{this.hoverFrame=0;this.hover();});
       };
-      this.leave=()=>{this.pointer=null;this.hoverKey=null;this.tooltip.hidden=true;};
+      this.leave=()=>{this.pointer=null;this.hoverKey=null;this.geoHover=null;this.tooltip.hidden=true;};
       viewer.canvas.addEventListener("pointermove",this.move);
       viewer.canvas.addEventListener("pointerleave",this.leave);
     }
   }
+  pick(position) {
+    const top=this.viewer.scene.pick(position)?.id;
+    // Prefer selectable detections and points over our translucent fills, vectors and rays.
+    const diagnostic=diagnosticHit(top);
+    if(this.geoPlatforms.size && !diagnostic?.point &&
+        (diagnostic || (typeof top?.id==="string" && /:graphic:(geo-|line-)/.test(top.id)))) {
+      const stack=this.viewer.scene.drillPick(position,12);
+      const hit=stack.find(p=>(this.visible && vmtiHit(p.id)) || diagnosticHit(p.id)?.point)
+        ?? stack.find(p=>diagnosticHit(p.id));
+      if(hit)return hit.id;
+    }
+    return top;
+  }
   hover() {
     if(!this.pointer||!this.tooltip)return;
     const rect=this.viewer.canvas.getBoundingClientRect();
-    const picked=this.visible?this.viewer.scene.pick(new Cartesian2(this.pointer.x-rect.left,this.pointer.y-rect.top)):null;
-    const detail=picked?.id;
+    const detail=this.visible||this.geoPlatforms.size?this.pick(new Cartesian2(this.pointer.x-rect.left,this.pointer.y-rect.top)):null;
+    this.geoHover=diagnosticHit(detail) || (this.visible && vmtiHit(detail)) ? detail:null;
     this.hoverKey=detail?.key??null;
+    if(this.geoHover){this.refreshGeoTooltip();return;}
     this.tooltip.hidden=!detail?.vmti;
     if(detail?.vmti) {
       this.tooltip.textContent=`Target ${detail.targetId} · ${detail.source} · ${detail.description}`;
       this.tooltip.style.left=`${Math.max(0,Math.min(this.pointer.x+12,window.innerWidth-360))}px`;
       this.tooltip.style.top=`${Math.min(this.pointer.y+12,window.innerHeight-70)}px`;
     }
+  }
+  setGeoTargets(id,active) {
+    if(active)this.geoPlatforms.add(id);
+    else this.geoPlatforms.delete(id);
+    this.refreshGeoTooltip();
+  }
+  refreshGeoTooltip() {
+    if(!this.geoHover || !this.tooltip || !this.pointer)return;
+    const info=diagnosticHit(this.geoHover)?.tooltip ?? (this.visible && vmtiHit(this.geoHover)?.tooltip);
+    this.tooltip.hidden=!info;
+    if(!info){this.geoHover=null;return;}
+    this.tooltip.textContent=info;
+    const {offsetWidth:w,offsetHeight:h}=this.tooltip;
+    this.tooltip.style.left=Math.max(0,Math.min(this.pointer.x+12,window.innerWidth-w-6))+"px";
+    this.tooltip.style.top=Math.max(0,Math.min(this.pointer.y+12,window.innerHeight-h-6))+"px";
   }
   configure({visible=true}={}) {
     if(typeof visible!=="boolean")throw new Error("Target visibility must be a boolean");
@@ -121,7 +181,7 @@ export class TargetLayer {
   remove(id) {
     this.frames.delete(id);
     for(const [key,item] of this.items)if(item.owner===id)this.release(key,item);
-    if(this.tooltip)this.tooltip.hidden=true;
+    if(this.tooltip && !this.geoHover)this.tooltip.hidden=true;
     if(!this.frames.size){this.lines.removeAll();this.points.removeAll();this.free=[];}
   }
   get stats(){return {...this.metrics,active:this.visible?this.items.size:0,allocated:this.items.size+this.free.length};}
@@ -130,6 +190,8 @@ export class TargetLayer {
     return Array.from(this.items.values()).flatMap(item=>item.line.show?item.line.positions:[item.point.position]);
   }
   destroy() {
+    this.restoreClick?.();
+    this.geoPlatforms.clear();
     if(this.move){this.viewer.canvas.removeEventListener("pointermove",this.move);this.viewer.canvas.removeEventListener("pointerleave",this.leave);}
     if(this.hoverFrame)cancelAnimationFrame(this.hoverFrame);
     this.tooltip?.remove();this.frames.clear();this.items.clear();this.free=[];

@@ -4,6 +4,7 @@ import "./presentation.css";
 import {defaultFrustumStyle} from "../frustumStyle.mjs";
 import {defaultTargetStyle} from "../targetStyle.mjs";
 import {defaultVmtiStyle} from "../vmtiStyle.mjs";
+import {GeoRegistrationEditor} from "./GeoRegistrationEditor.js";
 import {MapEditor} from "./MapEditor.js";
 const ModelPreview = lazy(()=>import("./ModelPreview.js"));
 
@@ -50,9 +51,11 @@ export function ModelEditor({value, models=[], modelURL="", assetBaseUrl, cesium
 
 /** @param {import("./types.js").PresentationEditorProps} props */
 export function PresentationEditor(props) {
-  const [tab,setTab]=useState("model"), id=useId();
+  const [chosenTab,setTab]=useState("model"), id=useId();
+  const tab=chosenTab==="registration"&&!props.geoRegistration?"model":chosenTab;
   const {value,onChange,busy=false,mapConfig,onMapConfigChange,renderAppearanceTab}=props;
   const tabs=[["model","Model"],["target","Target"],["vmti","VMTI"],["frustum","Frustum"]];
+  if(props.geoRegistration) tabs.push(["registration","Georegistration"]);
   const update=patch=>onChange({...value,...patch});
   const targetStyle={...defaultTargetStyle,...value.targetStyle};
   const changeTargetStyle=patch=>update({targetStyle:{...targetStyle,...patch}});
@@ -71,7 +74,8 @@ export function PresentationEditor(props) {
     </div>
     {tabs.map(([key])=><div key={key} role="tabpanel" id={`${id}-${key}`} aria-labelledby={`${id}-${key}-tab`} hidden={tab!==key} tabIndex={0}>
       {key==="model"&&<ModelEditor {...props} showValidation={false} error="" showPreview={props.showPreview!==false&&tab==="model"}/>}
-      {key!=="model"&&renderAppearanceTab?.(key)}
+      {key==="registration"&&props.geoRegistration&&<GeoRegistrationEditor {...props.geoRegistration} busy={busy||props.geoRegistration.busy}/>}
+      {key!=="model"&&key!=="registration"&&renderAppearanceTab?.(key)}
       {!renderAppearanceTab&&key==="target"&&<fieldset disabled={busy}>
         <label className="uav3d-check"><input type="checkbox" checked={value.showTarget!==false} onChange={e=>update({showTarget:e.target.checked})}/>Show Target</label>
         <p className="uav3d-map-help">MISB ST 0601 target location (tags 40–42). The crosshair and dashed line use the same color.</p>

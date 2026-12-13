@@ -1,69 +1,213 @@
-# Shared configuration integration
+# Integrating UAV Map 3D
 
-STView and STInspector now import `PresentationEditor`, `PresentationPanel`, and
-`SceneConfigEditor` from `@impleotv-pm/uav-map-3d/react`. Application adapters own
-source identities, persistence, asset URLs and file selection. The package owns
-the selectors, tabs, fields, validation, collapsible sections and action layout.
+Start with the [asset and scene setup](README.md#vite-integration). Create one
+`Scene` per mounted viewer and reuse it across telemetry updates. A host can
+mix input paths across platforms. Choose one owner of geography per platform.
 
-## Coordinated release
+| What the host has | How to connect it | What creates the platform |
+| --- | --- | --- |
+| Normalized telemetry, optional `targetFrame` and `targetLocation` | `upsertPlatforms([platform])`, optionally `configureGroundOverlays(id, options)` | The upsert |
+| Decoded KLV with amendments or host corrections | `updatePlatformData(id, packet)` | The first update |
+| A version 1 `GeoPresentationModel` from another component or service | `upsertPlatforms([platform])`, then `setPresentationModel(snapshot)` | The upsert |
 
-The next integration release is **v0.4.0**. Until publication, both application
-manifests and lockfiles pin the identical repository-local archive:
-`frontend/vendor/uav-map-3d-shared-config-2f5b04d8f523.tgz`.
-Its SHA-256 is
-`2f5b04d8f523ace560070915e5696792ee01c66fcb95000df62ccdb06438ba2a`.
-The archive retains the source package's internal 0.2.0 version; its filename
-and lockfile integrity identify the integration snapshot. Include the archive,
-vendor README, manifest, and lockfile with each application's changes.
+Use stable platform IDs unique within the scene. Keep the source ID and
+generation stable during a stream. A change to either starts a new lifetime.
+Apply initial display settings after the platform and its geographic data
+exist. Reapply saved preferences on a new lifetime. Reapplying defaults on
+every packet would overwrite user choices.
 
-This replaces the earlier temporary `--no-save --package-lock=false` installation:
-that override was lost when STView's native build ran `npm ci` and restored
-v0.3.0, which lacks the new shared exports. Repository-local pins survive clean
-installs and require neither a sibling checkout nor an unpublished Git tag.
-STView's CMake dependency list also tracks the vendor directory.
+## Decoded metadata integration
 
-1. Commit the library changes, including the new components and tests.
-2. Run `node scripts/release.mjs 0.4.0 --preview` to inspect the existing release
-   workflow. The preview has been verified; it does not publish or modify pins.
-3. Publish with the existing `npm run release -- 0.4.0` workflow. It updates the
-   package version and changelog, runs checks, packs assets, and publishes the tag
-   and GitHub release. This step has not been executed.
-4. In **both** application frontend directories, run:
+The host decodes binary KLV, reconstructs Report-on-Change data, synchronizes
+video and decides when measurements expire. Supply decoded values in degrees
+and meters. This example starts a stream, adds a named correction, then sends
+a heading-only update. The center and correction persist.
 
-   ```text
-   npm install --save-exact @impleotv-pm/uav-map-3d@github:impleotv/uav-map-3d#v0.4.0
-   ```
+```ts
+import type { Scene } from "@impleotv-pm/uav-map-3d";
 
-5. Remove the superseded vendor snapshot and commit each application's manifest
-   and lockfile together with its integration changes. Verify `npm ci` and the
-   production frontend build in both applications against the published pin
-   before release.
+export function startFeed(scene: Scene, id: string, generation: string) {
+  scene.updatePlatformData(id, {
+    sourceId: "camera-1", generation,
+    klv: {
+      5: 45, 6: 0, 7: 0, 13: 32.09, 14: 34.78, 15: 950,
+      23: 32.085, 24: 34.782,
+      101: [{143: "reg-a", 98: {}, 23: 32.086, 24: 34.784}]
+    },
+    geoRegistration: {
+      branches: [{id: "reg-b", label: "Survey B", klv: {23: 32.084, 24: 34.783}}]
+    }
+  });
+  scene.configureGeoRegistration(id, {mode: "all", legend: true});
+  scene.updatePlatformData(id, {klv: {5: 90}});
+}
+```
+
+- Automatic corrections need Tag 98 and changed, valid geography. Siblings
+  and nested amendments inherit parent fields. Use decoded MSIDs, named keys
+  or host IDs to keep choices stable across reordering. A host branch wins
+  over an automatic correction with the same ID.
+- Omitted fields persist. Supplied Tags 74, 98 and 101 and host branch lists
+  replace their respective data. Send `{klv: {74: null, 101: []}, geoRegistration: {branches: []}}`
+  when detections and corrections expire. To discard both metadata inputs,
+  send `{klv: null, geoRegistration: null}`.
+- `scene.setAmendLS(0)` selects the first top-level amendment across decoded
+  streams. Use `-1` for root telemetry. In comparison mode this drives
+  aircraft telemetry independently of geographic branch selection.
+
+For preprocessing without a viewer, import `DecodedGeoResolver` from
+`@impleotv-pm/uav-map-3d/geo-core`. Create one resolver per platform lifetime,
+call `update(packet)`, then read `resolve().model`. See the
+[decoded tag table and inheritance rules](RENDERER.md#decoded-klv-input).
+
+## Geographic snapshot integration
+
+A version 1 snapshot replaces the previous geographic source, including
+any active decoded resolver. Native telemetry supplies aircraft motion and
+sensor orientation. Refresh both inputs at their own cadence.
+
+```ts
+import type { GeoPresentationModel, Platform, Scene } from "@impleotv-pm/uav-map-3d";
+
+export function applyFrame(
+  scene: Scene, platform: Platform, snapshot?: GeoPresentationModel | null
+) {
+  if (snapshot && snapshot.platformId !== platform.id) {
+    throw new Error("Snapshot and platform IDs must match");
+  }
+  scene.upsertPlatforms([platform]);
+  if (snapshot === null) scene.clearPresentationModel(platform.id);
+  else if (snapshot !== undefined) scene.setPresentationModel(snapshot);
+}
+```
+
+Here an omitted snapshot means the host has no new geographic frame. An
+explicit `null` signals expiry to this adapter. Clearing releases the overlay,
+its comparison and single-view VMTI options, and any decoded resolver. The
+native platform and directly supplied history remain available.
+
+### Enabling simultaneous registrations
+
+A snapshot initially displays one branch. Supply all desired branches as
+visible upstream. Local options can narrow that set. Call the following once
+after attaching the initial snapshot or receiving the first decoded packet.
+
+```ts
+import type { Scene } from "@impleotv-pm/uav-map-3d";
+
+export function compare(scene: Scene, id: string) {
+  scene.configureGeoRegistration(id, {
+    mode: "all", branches: ["reg-a", "reg-b"], legend: true,
+    frustum: "original", styles: {"reg-b": {color: "#3B82F6"}},
+    vmti: {labels: true, boundaries: true, tooltips: true},
+    diagnostics: {
+      correspondences: true, correctionVectors: true,
+      measurements: true, uncertainty: true
+    }
+  });
+  scene.setGeoRegistrationBranch(id, "reg-b");
+}
+```
+
+In All mode focus changes without hiding the other branches. Switch with
+`configureGeoRegistration(id, {mode: "corrected"})` or `{mode: "original"}`.
+Pass `null` as the options to return to single view. Keep branch selections
+scoped to their stream. See [comparison options](RENDERER.md#registration-comparison)
+and [controlled React integration](REACT.md#registration-controls).
+
+### Connecting geographic detections
+
+Use `configureGeoVmti(id, {})` in single view or comparison. The comparison
+`vmti` option addresses the same settings for that view. An empty frame or
+`{enabled: false}` keeps native detections suppressed. Pass `null` to resume
+`targetFrame`. Global `configureTargets({visible: false})` and per-platform
+`showVmtiTargets` also gate visibility. The reported ST 0601 target crosshair
+has its own `showTarget` switch.
+
+Supply geographic positions, offsets and boundaries. Inherited absolute
+locations cannot establish a corrected position. Set `inheritedOffsetsValid`
+only when the host has verified the reference. See
+[geographic VMTI](RENDERER.md#geographic-vmti) for selection data and styles.
+
+### Connecting registration diagnostics
+
+Supply branch-specific correspondence and uncertainty data through decoded
+registration metadata, host branches or the snapshot. Use
+`getGeoRegistrationDiagnostics(id)` for validated records, including hidden
+branches. Rendering switches do not generate missing correspondences or error
+estimates. See [registration diagnostics](RENDERER.md#registration-diagnostics)
+for point IDs, units and displacement calculations.
+
+### Connecting terrain history
+
+The host owns sampling and retention. Call `configureHistory(id, {})` once
+to follow snapshot visibility. Direct collections override their snapshot
+counterparts independently, including for native-only platforms.
+
+```ts
+import type { Scene } from "@impleotv-pm/uav-map-3d";
+
+export function showSurvey(scene: Scene, id: string) {
+  scene.updatePlatformHistory(id, {
+    path: [[32.09, 34.78, 950], [32.091, 34.781, 960]],
+    altitudeReference: "ellipsoid",
+    areas: [[32.084, 34.781], [32.086, 34.781], [32.086, 34.783], [32.084, 34.783]],
+    heatmap: [[32.085, 34.782, 0.6], [32.0851, 34.782, 0.8]]
+  });
+  scene.configureHistory(id, {path: true, areas: true, heatmap: true});
+}
+```
+
+Use latitude first. The heatmap's third value is intensity. For each
+collection, omission retains data, `[]` overrides with no samples and `null`
+resumes the source. `clearPlatformHistory(id)` empties all three overrides.
+`configureHistory(id, null)` disables display while retaining data.
+See [terrain history](RENDERER.md#terrain-history) for individual methods and styles.
+
+## Events and inspection
+
+Choose a scene constructor callback or a bubbling, composed event on
+`scene.viewer.container` for each action. Subscribing the same handler through
+both channels would process a notification twice. Import the detail types
+from the package root and filter by `platformId`.
+
+| Event | Scene callback | Type of event.detail |
+| --- | --- | --- |
+| `uavmap:georegistration-change` | `onGeoRegistrationChange` | `GeoRegistrationChangeDetail` |
+| `uavmap:georegistration-branches` | `onGeoRegistrationBranches` | `GeoRegistrationBranchesDetail` |
+| `uavmap:vmti-select` | `onVmtiSelect` | `VmtiSelectionDetail` |
+| `uavmap:correspondence-select` | `onCorrespondenceSelect` | `CorrespondenceSelectionDetail` |
+
+Use the two registration events for settings and branch descriptors. They
+can stay silent as coordinates move. Read current positions on the host's
+frame clock. Match selections by platform, branch and target or point ID.
+
+| Question | Getter |
+| --- | --- |
+| What geography arrived? | `getPresentationModel(id)` |
+| How do Cesium display overrides affect it? | `getEffectivePresentationModel(id)` |
+| Which branches and targets are available or shown? | `getGeoRegistrationBranches(id)` |
+| What history is attached, including native-only history? | `getPlatformHistory(id)` |
+
+These reads return detached data. See [effective presentation and events](RENDERER.md#effective-presentation-and-events)
+for the distinction between layer switches and available geometry.
 
 ## Compatibility
 
-Existing presentation records may omit `showVmtiTargets` and `frustum`. Resolve
-library defaults, legacy scene settings, global presentation, source settings,
-and platform overrides in that order. Frustum styles merge individual fields.
-No eager migration or platform override creation is needed. The existing
-presentation endpoints persist the optional fields; the model JSON codecs retain
-missing values, explicit `false`, and zero opacity. General Config saves preserve
-presentation and its legacy fallback values.
-
-Model import remains host-owned. The shared Config editor delegates folder
-registration through an asynchronous callback and retains failed input for retry.
+Existing native integrations can keep their current rendering path. The
+`PresentationModel` appearance record is separate from `GeoPresentationModel`.
+Use `resolvePresentation` from `@impleotv-pm/uav-map-3d/models` to layer
+legacy scene settings, global presentation, source settings and platform
+overrides in that order over library defaults. Pass the resolved configuration
+to `configureModel`, which replaces the previous configuration. Preserve
+missing fields, explicit `false` and zero opacity in stored records. The host
+owns model URL resolution, folder registration, validation and persistence.
 
 ## Validation
 
-- Library: unit and interaction tests, typecheck, and fresh packed renderer-only
-  and React consumer verification.
-- STView: frontend test chain, scene type contract, production frontend build,
-  and full Go backend test suite. After pinning the snapshot, the native
-  `stview_frontend` Release target passed with its own `npm ci` and production
-  build. Scene typechecking and all seven presentation tests also passed again.
-- STInspector: scene frontend tests, production frontend build, and scene Go
-  service tests, including persistence and rollback. Clean installation and the
-  production frontend build passed again with the pinned snapshot. The broader HTTP package
-  could not build because this machine's `runtime/cgo` tool exits with status 2.
-- Browser previews use each application's real presentation adapter and CSS,
-  with fixture sources and local API responses, at normal and narrow widths.
-  They do not constitute native CEF/Wails end-to-end playback coverage.
+Test a partial update, amendment reordering, explicit expiry and a source
+change. Verify a click reaches the host once and disabling each history layer
+leaves the others intact. Remove expired platforms with `removePlatform(id)`
+or `resetSource(sourceId)`. Stop subscriptions, detach host listeners and call
+`scene.destroy()` on unmount. See the [example walkthrough](HOWTO.md#try-the-examples)
+and [packed-consumer checks](README.md#development-and-verification).

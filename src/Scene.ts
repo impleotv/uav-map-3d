@@ -7,6 +7,15 @@ import {
   GeographicTilingScheme, WebMercatorTilingScheme, Model,
   IonResource, IonImageryProvider, IonWorldImageryStyle, Cesium3DTileset, PolylineDashMaterialProperty,
 } from "cesium";
+import { readDiagnostics } from "./geoDiagnostics.js";
+import { DecodedPlatform, type DecodedPlatformUpdate } from "./decodedPlatform.js";
+import { HistoryLayer } from "./HistoryLayer.js";
+import type { GeoCoordinate, GeoHeatmapPoint, GeoHistory, HistoryOptions, PlatformHistoryUpdate } from "./geoPresentation.js";
+import { GroundOverlay } from "./GroundOverlay.js";
+import { RegistrationLegend } from "./RegistrationLegend.js";
+import { copySnapshot, mergeGeoVmti, validateOptions } from "./geoPresentation.js";
+import type { GeoVmtiOptions, GeoRegistrationChangeDetail, GeoRegistrationBranchesDetail,
+  GeoPresentationModel, GroundOverlayOptions, GeoRegistrationOptions, GeoRegistrationSettings } from "./geoPresentation.js";
 import { sensorGroundGeometry, groundOutlineSegments } from "./ground.mjs";
 import { sceneAxes } from "./math.mjs";
 import { modelUrl, presentationDefaults, presentationName } from "./models.mjs";
@@ -25,7 +34,7 @@ import type { Platform, ModelConfig, SceneOptions, MapConfig, CameraMode, Positi
 
 type PlatformPose = {position: Cartesian3; orientation?: Quaternion};
 type GroundGeometry = {center?: Cartesian3; corners: (Cartesian3 | undefined)[]};
-type Entry = { data: Platform; config: Omit<ModelConfig, "vmtiStyle"> & {vmtiStyle?: VmtiStyle}; model: Entity; graphics: Entity[]; lines: Cartesian3[][]; rays?: Cartesian3[][]; pose?: PlatformPose; targetOrientation?: Quaternion; ground?: GroundGeometry; targetGround?: GroundGeometry; projectGround?: (point: Cartesian3) => Cartesian3; footprint?: Cartesian3[]; targetPoint?: Cartesian3; sensor?: { direction: Cartesian3; up: Cartesian3; right: Cartesian3 }; position?: Cartesian3; sensorPosition?: Cartesian3 };
+type Entry = { history?:HistoryLayer; decoded?:DecodedPlatform; measurementKey?:string; registrationKey?: string; branchKey?: string; overlay?: GroundOverlay; data: Platform; config: Omit<ModelConfig, "vmtiStyle"> & {vmtiStyle?: VmtiStyle}; model: Entity; graphics: Entity[]; lines: Cartesian3[][]; rays?: Cartesian3[][]; pose?: PlatformPose; targetOrientation?: Quaternion; ground?: GroundGeometry; targetGround?: GroundGeometry; projectGround?: (point: Cartesian3) => Cartesian3; footprint?: Cartesian3[]; targetPoint?: Cartesian3; sensor?: { direction: Cartesian3; up: Cartesian3; right: Cartesian3 }; position?: Cartesian3; sensorPosition?: Cartesian3 };
 const defaults = presentationDefaults as Entry["config"];
 const radians = CesiumMath.toRadians;
 
@@ -59,6 +68,8 @@ export class Scene {
   private options: SceneOptions;
   private frustumStyle: FrustumStyle = normalizeFrustumStyle();
   private targets?: TargetLayer;
+  private amendIndex = -1;
+  private legend?: RegistrationLegend;
 
   constructor(container: HTMLElement, options: SceneOptions) {
     this.options = options;
@@ -71,7 +82,7 @@ export class Scene {
       terrainProvider: new EllipsoidTerrainProvider(), shouldAnimate: false,
     });
     this.viewer.scene.globe.depthTestAgainstTerrain = true;
-    this.targets = new TargetLayer(this.viewer);
+    this.targets = new TargetLayer(this.viewer,options.onVmtiSelect,options.onCorrespondenceSelect);
     this.viewer.canvas.addEventListener("wheel", this.sensorWheel, {passive:false});
     this.viewer.scene.globe.baseColor = Color.fromCssColorString("#273f4b");
     this.removeCameraListener = this.viewer.scene.preUpdate.addEventListener(() => {
@@ -86,7 +97,10 @@ export class Scene {
     this.removeTerrainListener = this.viewer.scene.globe.tileLoadProgressEvent.addEventListener(count => {
       if (count === 0) {
         this.targets?.invalidateSurface();
-        for (const entry of this.platforms.values()) this.render(entry);
+        for (const entry of this.platforms.values()) {
+          this.syncHistory(entry,true);
+          this.render(entry);
+        }
         this.viewer.scene.requestRender();
       }
     });
@@ -118,9 +132,250 @@ export class Scene {
   }
 
   private error(message: string) { if (!this.destroyed) this.options.onError?.(message); }
+  /** Attach a detached geographic snapshot to an existing native platform. */
+  setPresentationModel(model: GeoPresentationModel) {
+    if (this.destroyed) return;
+    let snapshot: GeoPresentationModel;
+    try { snapshot = copySnapshot(model); }
+    catch (error) { this.error((error as Error).message); return; }
+    const entry = this.platforms.get(snapshot.platformId);
+    if (!entry) { this.error("Unknown presentation platform: " + snapshot.platformId); return; }
+    entry.decoded=undefined;
+    const initial = !entry.overlay;
+    const overlay = entry.overlay ??= new GroundOverlay(this.viewer,snapshot.platformId);
+    const hadRays=overlay.nativeRays;
+    overlay.snapshot = snapshot;
+    this.syncHistory(entry);
+    if (initial || hadRays!==overlay.nativeRays) this.render(entry);
+    else this.syncOverlay(entry);
+  }
+
+  getPresentationModel(id: string): GeoPresentationModel | undefined {
+    const model = this.platforms.get(id)?.overlay?.snapshot;
+    return model && structuredClone(model);
+  }
+
+  /** Geographic source with Cesium visibility, selection and style overrides applied. */
+  getEffectivePresentationModel(id: string) {
+    const entry=this.platforms.get(id);
+    const model=entry?.overlay?.effectiveModel();
+    // Before a host opts into history, keep the version 1 snapshot's original fields.
+    if (model && entry?.history) model.history=entry.history.history ?? model.history;
+    return model;
+  }
+
+  private syncHistory(entry:Entry,terrainChanged=false) {
+    entry.history?.sync(entry.decoded ? undefined : entry.overlay?.snapshot?.history,
+      entry.config.visible!==false,terrainChanged);
+  }
+
+  /** Opt into terrain history after registering the platform. Null disables it without losing data. */
+  configureHistory(id:string,options:HistoryOptions|null) {
+    const entry=this.platforms.get(id);
+    if(!entry) return;
+    const layer=entry.history ?? new HistoryLayer(this.viewer,id);
+    layer.configure(options);
+    entry.history=layer;
+    this.syncHistory(entry);
+  }
+
+  getHistoryOptions(id:string) {
+    const options=this.platforms.get(id)?.history?.options;
+    return options && structuredClone(options);
+  }
+
+  getPlatformHistory(id:string):GeoHistory|undefined {
+    const entry=this.platforms.get(id);
+    if(!entry) return;
+    if(entry.history) return entry.history.history;
+    const history=entry.overlay?.snapshot?.history;
+    if(!history) return;
+    const result=structuredClone(history);
+    if(result.path) result.path.visible=false;
+    if(result.areas) result.areas.visible=false;
+    if(result.heatmap) result.heatmap.visible=false;
+    return result;
+  }
+
+  /** Direct collections override matching snapshot layers. Omitted layers persist. */
+  updatePlatformHistory(id:string,patch:PlatformHistoryUpdate) {
+    const entry=this.platforms.get(id);
+    if(!entry) return;
+    const layer=entry.history ?? new HistoryLayer(this.viewer,id);
+    layer.update(patch);
+    entry.history=layer;
+    this.syncHistory(entry);
+  }
+
+  updatePlatformPath(id:string,path:GeoCoordinate[]|null) {
+    this.updatePlatformHistory(id,{path});
+  }
+
+  updatePlatformArea(id:string,areas:GeoCoordinate[]|GeoCoordinate[][]|null) {
+    this.updatePlatformHistory(id,{areas});
+  }
+
+  updatePlatformHeatmap(id:string,heatmap:GeoHeatmapPoint[]|null) {
+    this.updatePlatformHistory(id,{heatmap});
+  }
+
+  clearPlatformHistory(id:string) {
+    this.updatePlatformHistory(id,{path:[],areas:[],heatmap:[],altitudeReference:null});
+  }
+
+  /** Select geographic detections on the active view. Null returns to native targetFrame. */
+  configureGeoVmti(id:string, patch:GeoVmtiOptions | null) {
+    const entry=this.platforms.get(id);
+    const overlay=entry?.overlay;
+    if (!entry || !overlay?.snapshot) return;
+    if (overlay.comparison) return this.configureGeoRegistration(id,{vmti:patch});
+    const hadGeo=!!overlay.vmti;
+    overlay.singleVmti=mergeGeoVmti(overlay.singleVmti,patch);
+    this.syncOverlay(entry);
+    if (hadGeo!==!!overlay.vmti) this.renderTargets(entry);
+  }
+
+  getGeoVmtiOptions(id:string) {
+    const options=this.platforms.get(id)?.overlay?.vmti;
+    return options && structuredClone(options);
+  }
+
+  clearPresentationModel(id: string) {
+    const entry = this.platforms.get(id);
+    if (!entry?.overlay) return;
+    entry.decoded=undefined;
+    entry.overlay.destroy();
+    entry.overlay = undefined;
+    this.resetRegistration(entry);
+    this.render(entry);
+  }
+
+  /** In All mode this changes the focus without hiding the other selected branches. */
+  setGeoRegistrationBranch(id: string, branchId: string) {
+    const entry = this.platforms.get(id);
+    if (!entry?.overlay?.snapshot) return;
+    if (typeof branchId !== "string" || !branchId.trim()) throw Error("Invalid registration branch ID");
+    if (entry.overlay.comparison) entry.overlay.configure({branchId});
+    else entry.overlay.selection = branchId;
+    this.syncOverlay(entry);
+  }
+
+  /** Opt into local comparison, or pass null to restore the original snapshot selector. */
+  configureGeoRegistration(id: string, patch: GeoRegistrationOptions | null) {
+    const entry = this.platforms.get(id);
+    if (!entry?.overlay?.snapshot) return;
+    const overlay = entry.overlay;
+    const hadRays=overlay.nativeRays;
+    const hadSnapshotTargets=!!overlay.vmti;
+    const wasComparing=!!overlay.comparison;
+    overlay.configure(patch);
+    if (entry.decoded && this.amendIndex>=0 && wasComparing!==!!overlay.comparison) {
+      overlay.snapshot=entry.decoded.resolve(this.amendIndex,!!overlay.comparison).model;
+    }
+    if (hadRays!==overlay.nativeRays) this.render(entry);
+    else {
+      this.syncOverlay(entry);
+      if (hadSnapshotTargets!==!!overlay.vmti) this.renderTargets(entry);
+    }
+  }
+
+  getGeoRegistrationOptions(id: string): GeoRegistrationSettings | undefined {
+    const options=this.platforms.get(id)?.overlay?.comparison;
+    return options && structuredClone(options);
+  }
+
+  /** Validated, detached diagnostic records, including hidden branches. */
+  getGeoRegistrationDiagnostics(id:string) {
+    const branches=this.platforms.get(id)?.overlay?.snapshot?.branches ?? [];
+    return structuredClone(branches.map(readDiagnostics).filter(d=>d!==undefined));
+  }
+
+  getGeoRegistrationBranches(id: string) {
+    return structuredClone(this.platforms.get(id)?.overlay?.descriptors ?? []);
+  }
+
+  private registrationEvent(type:string, detail:GeoRegistrationChangeDetail | GeoRegistrationBranchesDetail) {
+    const host=this.viewer.container;
+    if (!host?.dispatchEvent) return;
+    const EventType=host.ownerDocument?.defaultView?.CustomEvent ?? CustomEvent;
+    host.dispatchEvent(new EventType(type,{detail:structuredClone(detail),bubbles:true,composed:true}));
+  }
+
+  private notifyChange(detail:GeoRegistrationChangeDetail) {
+    this.registrationEvent("uavmap:georegistration-change",detail);
+    this.options.onGeoRegistrationChange?.(detail);
+  }
+
+  private notifyBranches(detail:GeoRegistrationBranchesDetail) {
+    this.registrationEvent("uavmap:georegistration-branches",detail);
+    this.options.onGeoRegistrationBranches?.(detail);
+  }
+
+  private resetRegistration(entry: Entry) {
+    const platformId=entry.data.id;
+    this.targets?.setGeoTargets(platformId,false);
+    this.legend?.remove(platformId);
+    const hadOptions=entry.registrationKey!==undefined;
+    const hadBranches=entry.branchKey!==undefined;
+    entry.registrationKey=entry.branchKey=entry.measurementKey=undefined;
+    if (hadOptions) this.notifyChange({platformId,options:undefined});
+    if (hadBranches) this.notifyBranches({platformId,branches:[]});
+  }
+
+  configureGroundOverlays(id: string, options: GroundOverlayOptions) {
+    const entry = this.platforms.get(id);
+    if (!entry) return;
+    validateOptions(options);
+    const initial = !entry.overlay;
+    const overlay = entry.overlay ??= new GroundOverlay(this.viewer,id);
+    Object.assign(overlay.options,options);
+    if (initial) this.render(entry);
+    else this.syncOverlay(entry);
+  }
+
+  private syncOverlay(entry: Entry) {
+    const overlay = entry.overlay;
+    if (!overlay) return;
+    overlay.sync(entry.ground,entry.pose?.position,entry.config.visible !== false,entry.data,
+      entry.config.frustum?.groundOutline?.color ?? this.frustumStyle.groundOutline.color,
+      this.targets?.visible!==false && entry.config.showVmtiTargets!==false,entry.config.vmtiStyle);
+    if (!overlay.snapshot) return;
+    this.targets?.setGeoTargets(entry.data.id,overlay.hasInteractions);
+    const platformId=entry.data.id;
+    const branches=overlay.descriptors;
+    const options=overlay.comparison;
+    const branchId=options ? undefined : overlay.snapshot.mode==="legacy" ?
+      overlay.snapshot.branches[0]?.id : overlay.selection;
+    const ground=Object.keys(overlay.options).length ? overlay.options : undefined;
+    const vmti=options ? undefined : overlay.singleVmti;
+    const registrationKey=options || vmti || ground || branchId ?
+      JSON.stringify({options,branchId,vmti,ground}) : undefined;
+    const branchKey=JSON.stringify([entry.config.visible!==false,branches]);
+    const changed=entry.registrationKey!==registrationKey;
+    const updated=entry.branchKey!==branchKey;
+    const measurementKey=overlay.summaries && JSON.stringify([...overlay.summaries]);
+    if (!changed && !updated && entry.measurementKey===measurementKey) return;
+    entry.measurementKey=measurementKey;
+    entry.registrationKey=registrationKey;
+    entry.branchKey=branchKey;
+    if (options?.legend && entry.config.visible!==false) {
+      this.legend ??= new RegistrationLegend();
+      this.legend.update(this.viewer.canvas.parentElement,platformId,options,branches,overlay.summaries);
+    } else this.legend?.remove(platformId);
+    if (!changed && !updated) return;
+    const labels=branches.filter(b=>b.shown).map(b=>b.label);
+    this.options.onStatus?.(platformId,labels.length ? "Registration: "+labels.join(", ") : "Registration unavailable");
+    if (changed) this.notifyChange(structuredClone({platformId,options,
+      ...(branchId && {branchId}),...(vmti && {vmti}),...(ground && {ground})}));
+    if (updated) this.notifyBranches({platformId,branches:structuredClone(branches)});
+  }
+
   configureTargets(options: {visible?:boolean} = {}) {
     this.targets?.configure(options);
-    if(this.targets?.visible)for(const entry of this.platforms.values())this.renderTargets(entry);
+    for(const entry of this.platforms.values()) {
+      if (entry.overlay?.vmti || entry.overlay?.comparison?.diagnostics) this.syncOverlay(entry);
+      if (!entry.overlay?.vmti && this.targets?.visible) this.renderTargets(entry);
+    }
   }
   get targetStats() { return this.targets?.stats; }
   configureFrustum(style: {rays?:Partial<LineStyle>;groundOutline?:Partial<LineStyle>}) {
@@ -144,25 +399,78 @@ export class Scene {
     return Cartesian3.fromRadians(p.longitude,p.latitude,(typeof terrainHeight==="number"&&Number.isFinite(terrainHeight)?terrainHeight:0)+0.5);
   }
 
+  /** Merge decoded fields, or create a platform on its first packet. */
+  updatePlatformData(id:string, input:DecodedPlatformUpdate) {
+    if (this.destroyed) return;
+    if (typeof id!=="string" || !id.trim() || !input || typeof input!=="object" || Array.isArray(input) ||
+        (input.sourceId!==undefined && (typeof input.sourceId!=="string" || !input.sourceId.trim())) ||
+        (input.generation!==undefined && typeof input.generation!=="string") ||
+        (input.name!==undefined && typeof input.name!=="string") ||
+        (input.stale!==undefined && typeof input.stale!=="boolean")) {
+      throw Error("Invalid decoded platform update");
+    }
+    const entry=this.platforms.get(id);
+    const sourceId=input.sourceId ?? entry?.data.sourceId ?? id;
+    const generation=input.generation ?? (entry?.data.sourceId===sourceId?entry.data.generation:undefined);
+    const same=entry && entry.data.sourceId===sourceId && entry.data.generation===generation ? entry : undefined;
+    const decoded=same?.decoded ?? new DecodedPlatform(id,sourceId,generation,same?.data);
+    decoded.update(input);
+    const {data,model}=decoded.resolve(this.amendIndex ?? -1,!!same?.overlay?.comparison);
+    this.putPlatform(data,decoded,model);
+    this.finishUpdate(id);
+  }
+
+  /** Zero-based top-level amendment for decoded streams. -1 returns to the root. */
+  setAmendLS(index:number) {
+    if (!Number.isInteger(index) || index < -1) throw Error("Invalid amendment index");
+    if (this.destroyed || this.amendIndex===index) return;
+    this.amendIndex=index;
+    for (const entry of this.platforms.values()) if (entry.decoded && entry.overlay) {
+      const {data,model}=entry.decoded.resolve(index,!!entry.overlay.comparison);
+      entry.data=data;
+      entry.overlay.snapshot=model;
+      this.render(entry);
+    }
+  }
+
   upsertPlatforms(platforms: Platform[]) {
     for (const data of platforms) {
       if (!data.id || !data.sourceId) continue;
-      let entry = this.platforms.get(data.id);
-      if(entry&&entry.data.generation!==data.generation) {
-        entry.pose=undefined;entry.ground=undefined;entry.targetGround=undefined;
-        this.targets?.remove(data.id);
-      }
-      if (!entry) {
-        entry = { data, config: {...defaults}, model: this.viewer.entities.add({id:data.id}), graphics:[], lines:[] };
-        this.platforms.set(data.id,entry);
-      }
-      entry.data = data;
-      this.render(entry);
+      this.putPlatform(data);
     }
+    this.finishUpdate(platforms[0]?.id ?? null);
+  }
+
+  private putPlatform(data:Platform,decoded?:DecodedPlatform,snapshot?:GeoPresentationModel) {
+    let entry = this.platforms.get(data.id);
+    if(entry && (entry.data.generation!==data.generation || entry.data.sourceId!==data.sourceId)) {
+      entry.history?.destroy();
+      entry.history=undefined;
+      entry.overlay?.destroy();
+      entry.overlay=undefined;
+      entry.decoded=undefined;
+      this.resetRegistration(entry);
+      entry.pose=undefined;entry.ground=undefined;entry.targetGround=undefined;
+      this.targets?.remove(data.id);
+    }
+    if (!entry) {
+      entry = { data, config: {...defaults}, model: this.viewer.entities.add({id:data.id}), graphics:[], lines:[] };
+      this.platforms.set(data.id,entry);
+    }
+    entry.data = data;
+    if (decoded && snapshot) {
+      entry.decoded=decoded;
+      entry.overlay ??= new GroundOverlay(this.viewer,data.id);
+      entry.overlay.snapshot=snapshot;
+    } else if (entry.decoded) entry.decoded.native=data;
+    this.render(entry);
+  }
+
+  private finishUpdate(firstId:string|null) {
     this.viewer.scene.requestRender();
     if (!this.initialFramed && ([...this.platforms.values()].some(entry=>entry.position||entry.targetPoint)||(this.targets?.stats.active??0)>0)) {
       this.initialFramed = true;
-      this.select(platforms[0]?.id ?? null);
+      this.select(firstId);
       this.fitAll();
     }
   }
@@ -294,10 +602,10 @@ export class Scene {
     entry.projectGround = project;
     entry.ground = smoothGroundGeometry(entry.ground,entry.targetGround,0,project);
     const displayedGround=entry.ground!;
-    if(displayedGround.center)addLine([displayPosition,displayedGround.center]);
-    for(const corner of displayedGround.corners)if(corner)addLine([displayPosition,corner]);
-    for(const segment of groundOutlineSegments(displayedGround.corners))addLine(segment,true);
-    if(displayedGround.corners.length===4&&displayedGround.corners.every(Boolean)) {
+    if(!entry.overlay && displayedGround.center)addLine([displayPosition,displayedGround.center]);
+    if (entry.overlay?.nativeRays!==false) for(const corner of displayedGround.corners)if(corner)addLine([displayPosition,corner]);
+    if (!entry.overlay) for(const segment of groundOutlineSegments(displayedGround.corners))addLine(segment,true);
+    if(!entry.overlay && displayedGround.corners.length===4&&displayedGround.corners.every(Boolean)) {
       const points=displayedGround.corners as Cartesian3[];
       entry.footprint=points;
       let footprint=this.viewer.entities.getById(`${data.id}:graphic:footprint`);
@@ -313,6 +621,8 @@ export class Scene {
     if(this.mode==="sensor"&&this.selected===data.id)model.show=false;
     this.viewer.scene.requestRender();
     } finally {
+      this.syncHistory(entry);
+      this.syncOverlay(entry);
       this.renderTargetLocation(entry);
       this.renderTargets(entry);
     }
@@ -350,6 +660,10 @@ export class Scene {
   private renderTargets(entry: Entry) {
     if(!this.targets)return;
     const frame=entry.data.targetFrame;
+    if (entry.overlay?.vmti) {
+      if (this.targets.frames.has(entry.data.id)) this.targets.remove(entry.data.id);
+      return;
+    }
     if(!frame||entry.data.stale||entry.config.visible===false||entry.config.showVmtiTargets===false){this.targets.remove(entry.data.id);return;}
     if(!this.targets.visible)return;
     // The detection packet supplies geometry, never independently merged fields.
@@ -394,7 +708,7 @@ export class Scene {
     const elapsed = (now - (this.platformUpdateTime || now)) / 1000;
     this.platformUpdateTime = now;
     for (const entry of this.platforms.values()) {
-      if (!entry.position) continue;
+      if (!entry.position) { entry.overlay?.tick(elapsed); continue; }
       const previous = entry.pose;
       const pose = smoothPlatformPose(previous,{position:entry.position,orientation:entry.targetOrientation},elapsed);
       const poseChanged = !previous || !Cartesian3.equals(previous.position,pose.position) || !Quaternion.equals(previous.orientation,pose.orientation);
@@ -408,17 +722,19 @@ export class Scene {
           // Same ordering as render(), with shared corner objects for the fill,
           // closed outline and sensor rays. No entity recreation per frame.
           entry.lines = []; entry.rays = []; entry.footprint = undefined;
-          for (const point of [ground.center,...ground.corners]) if (point) {
+          if (entry.overlay?.nativeRays!==false) for (const point of [entry.overlay ? undefined : ground.center,...ground.corners]) if (point) {
             const ray = [pose.position,point];
             entry.lines.push(ray); entry.rays.push(ray);
           }
-          entry.lines.push(...groundOutlineSegments(ground.corners));
-          if (ground.corners.length===4 && ground.corners.every(Boolean)) {
+          if (entry.overlay && !entry.overlay.snapshot) this.syncOverlay(entry);
+          if (!entry.overlay) entry.lines.push(...groundOutlineSegments(ground.corners));
+          if (!entry.overlay && ground.corners.length===4 && ground.corners.every(Boolean)) {
             const points=ground.corners as Cartesian3[];
             entry.footprint=points;
           }
         }
       }
+      entry.overlay?.tick(elapsed,pose.position);
       if (poseChanged || groundChanged) this.viewer.scene.requestRender();
     }
     this.targets?.tick(elapsed,(id:string)=>this.platforms.get(id)?.ground?.corners);
@@ -509,7 +825,12 @@ export class Scene {
     this.viewer.resize();
     this.setCameraMode("orbit");
     for (const entry of this.platforms.values()) entry.model.show = entry.config.visible !== false && !!entry.position;
-    const bounds = sceneBounds(this.platforms.values(),this.targets?.framingPoints()??[]);
+    const points = [...(this.targets?.framingPoints() ?? [])];
+    for (const entry of this.platforms.values()) {
+      if (entry.overlay) points.push(...entry.overlay.framingPoints);
+      if (entry.history) for(const point of entry.history.framingPoints) points.push(point);
+    }
+    const bounds = sceneBounds(this.platforms.values(),points);
     if (!bounds) return;
     const frustum = this.viewer.camera.frustum as PerspectiveFrustum;
     const canvas = this.viewer.canvas;
@@ -520,8 +841,11 @@ export class Scene {
   removePlatform(id: string) {
     const entry = this.platforms.get(id); if (!entry) return;
     if (id === this.selected) { this.setCameraMode("orbit"); this.select(null); }
+    entry.history?.destroy();
+    entry.overlay?.destroy();
     this.viewer.entities.remove(entry.model); for (const entity of entry.graphics) this.viewer.entities.remove(entity);
     this.platforms.delete(id);
+    this.resetRegistration(entry);
     this.targets?.remove(id);
     // Stop/end-of-file removes all entities. A subsequent playback session
     // must select and frame its first usable platform again, just like opening
@@ -537,7 +861,10 @@ export class Scene {
     const current = () => !this.destroyed && generation === this.mapGeneration;
     const refresh = () => {
       this.targets?.invalidateSurface();
-      for (const entry of this.platforms.values()) this.render(entry);
+      for (const entry of this.platforms.values()) {
+        this.syncHistory(entry,true);
+        this.render(entry);
+      }
       this.viewer.scene.requestRender();
     };
     // Each call replaces the configuration. Remove online content immediately,
@@ -623,6 +950,11 @@ export class Scene {
     this.removeCameraListener(); this.removeSelectionListener(); this.removeTerrainListener(); this.removePrimitiveListener();
     this.modelChecks.clear();
     this.targets?.destroy();
+    this.legend?.destroy();
+    for (const entry of this.platforms.values()) {
+      entry.history?.destroy();
+      entry.overlay?.destroy();
+    }
     this.platforms.clear(); this.viewer.destroy();
   }
 }
