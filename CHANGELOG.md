@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.8.0](https://github.com/impleotv/uav-map-3d/compare/v0.7.0...v0.8.0) (2026-12-13)
+
+### Features
+
+* compare terrain registrations, inspect geographic VMTI and display flight history ([54d2885](https://github.com/impleotv/uav-map-3d/commit/54d2885791174174d12f401681b0dcfb8c12a507))
+
 ## [0.7.0](https://github.com/impleotv/uav-map-3d/compare/v0.6.0...v0.7.0) (2026-12-11)
 
 ### Features
