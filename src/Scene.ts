@@ -478,6 +478,7 @@ export class Scene {
   configureModel(id: string, config: ModelConfig) {
     const entry = this.platforms.get(id); if (!entry) return;
     if(config.showVmtiTargets!==undefined&&typeof config.showVmtiTargets!=="boolean")throw new Error("Target visibility must be a boolean");
+    if(config.showVmtiId!==undefined&&typeof config.showVmtiId!=="boolean")throw new Error("Show VMTI ID must be a boolean");
     if(config.showTarget!==undefined&&typeof config.showTarget!=="boolean")throw new Error("Show Target must be a boolean");
     if(config.frustum)normalizeFrustumStyle(config.frustum);
     if(config.targetStyle)normalizeTargetStyle(config.targetStyle);
@@ -690,7 +691,7 @@ export class Scene {
       range:data.range,ellipsoidGround,intersect:(direction:Cartesian3)=>position?this.intersect(position,direction):undefined,project});
     const corners=ground.corners.length===4&&ground.corners.every(Boolean)&&!data.frameCornersOffEarth?.some(Boolean)?ground.corners:[];
     const shared=!!entry.targetGround&&equalGroundGeometry({corners},{corners:entry.targetGround.corners});
-    this.targets.upsert(entry.data.id,presentationName(entry.config,entry.data.name),entry.data.generation??"",frame,corners,project,shared,entry.config.vmtiStyle);
+    this.targets.upsert(entry.data.id,presentationName(entry.config,entry.data.name),entry.data.generation??"",frame,corners,project,shared,entry.config.vmtiStyle,entry.config.showVmtiId===true);
   }
 
   private applyPlatformPose(entry: Entry, pose: PlatformPose) {

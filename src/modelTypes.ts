@@ -4,6 +4,7 @@ export type PresentationAttitude = {heading:number; pitch:number; roll:number};
 export type PresentationPosition = {latitude:number; longitude:number; height:number; reference?:"ellipsoid"|"msl"};
 export type PresentationModel = {
   showVmtiTargets?:boolean;
+  showVmtiId?:boolean;
   showTarget?:boolean;
   targetStyle?:Partial<import("./types.js").TargetStyle>;
   vmtiStyle?:Partial<import("./types.js").VmtiStyle>;

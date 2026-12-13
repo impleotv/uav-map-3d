@@ -86,6 +86,11 @@ amber estimated detections, 2-pixel lines, and 7-pixel markers. Existing
 detections update when their style changes, including while telemetry is paused.
 The root and `/models` entries export `defaultVmtiStyle` and `normalizeVmtiStyle`.
 
+Set `showVmtiId: true` in the platform model to display persistent IDs on
+native `targetFrame` detections, including projected boxes and points. It
+defaults to `false`, and IDs are still available on hover. For geographic
+snapshots, set `labels` in `configureGeoVmti` or `configureGeoRegistration`.
+
 `configureFrustum({rays, groundOutline})` updates all existing and future platform
 lines without resetting telemetry. Each style accepts `color` (`#RRGGBB`), `width`
 (0.5–10 pixels), and `opacity` (0–1). Omitted values use defaults; invalid values

@@ -13,7 +13,7 @@ export function presentationName(config, fallback) {
 
 // Layers are passed by the host; this module knows nothing about streams or storage.
 export function resolvePresentation(...layers) {
-  const result={...presentationDefaults,showVmtiTargets:true,showTarget:true,targetStyle:{...defaultTargetStyle},vmtiStyle:{...defaultVmtiStyle},frustum:{rays:{...defaultFrustumStyle.rays},groundOutline:{...defaultFrustumStyle.groundOutline}}};
+  const result={...presentationDefaults,showVmtiTargets:true,showVmtiId:false,showTarget:true,targetStyle:{...defaultTargetStyle},vmtiStyle:{...defaultVmtiStyle},frustum:{rays:{...defaultFrustumStyle.rays},groundOutline:{...defaultFrustumStyle.groundOutline}}};
   for(const layer of layers.filter(Boolean)) {
     const {frustum,targetStyle,vmtiStyle,...fields}=layer;
     Object.assign(result,Object.fromEntries(Object.entries(fields).filter(([,value])=>value!==undefined)));
@@ -26,6 +26,7 @@ export function resolvePresentation(...layers) {
 
 export function presentationError(value) {
   if(value.showVmtiTargets!==undefined&&typeof value.showVmtiTargets!=="boolean")return "Target visibility must be a boolean.";
+  if(value.showVmtiId!==undefined&&typeof value.showVmtiId!=="boolean")return "Show VMTI ID must be a boolean.";
   if(value.showTarget!==undefined&&typeof value.showTarget!=="boolean")return "Show Target must be a boolean.";
   try {normalizeFrustumStyle(value.frustum);} catch(error) {return error.message;}
   try {normalizeTargetStyle(value.targetStyle);} catch(error) {return error.message;}

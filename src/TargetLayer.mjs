@@ -1,4 +1,5 @@
-import {Color, Material, PolylineCollection, PointPrimitiveCollection, Cartesian2, ScreenSpaceEventType} from "cesium";
+import {Color, Material, PolylineCollection, PointPrimitiveCollection, LabelCollection, Cartesian2,
+  HorizontalOrigin, VerticalOrigin, ScreenSpaceEventType} from "cesium";
 import {diagnosticHit} from "./GeoDiagnosticsLayer.js";
 import {vmtiHit} from "./GeoVmtiLayer.js";
 import {footprintProjection,placeTarget,targetSurfacePoints} from "./targetGeometry.mjs";
@@ -103,24 +104,25 @@ export class TargetLayer {
     if(typeof visible!=="boolean")throw new Error("Target visibility must be a boolean");
     if(this.visible===visible)return;
     this.visible=visible;this.lines.show=visible;this.points.show=visible;
+    if(this.labels)this.labels.show=visible;
     if(this.tooltip)this.tooltip.hidden=true;
     if(visible)for(const [id,state] of this.frames)this.draw(id,state);
     this.viewer.scene.requestRender();
   }
   invalidateSurface(){this.surfaceRevision++;}
-  upsert(id,source,generation,frame,corners,project,shared=false,style=defaultVmtiStyle) {
+  upsert(id,source,generation,frame,corners,project,shared=false,style=defaultVmtiStyle,showIds=false) {
     if(!frame?.targets.length){this.remove(id);return;}
     let state=this.frames.get(id);
     const next={corners:corners||[]};
     if(state?.generation!==generation){this.remove(id);state=null;}
     const changed=!state||state.frame!==frame||!equalGroundGeometry(state.targetGround,next)||
-      state.revision!==this.surfaceRevision||state.source!==source||
+      state.revision!==this.surfaceRevision||state.source!==source||state.showIds!==showIds||
       (state.style!==style&&styleKeys.some(key=>state.style[key]!==style[key]));
     if(!state)state={generation,ground:undefined};
-    Object.assign(state,{frame,source,project,shared,targetGround:next,revision:this.surfaceRevision,style});
+    Object.assign(state,{frame,source,project,shared,targetGround:next,revision:this.surfaceRevision,style,showIds});
     state.ground=smoothGroundGeometry(state.ground,next,0,project);
     this.frames.set(id,state);
-    if(changed&&this.visible)this.draw(id,state);
+    if(changed&&this.visible){this.draw(id,state);this.viewer.scene.requestRender();}
   }
   tick(elapsed,sharedCorners) {
     if(!this.visible)return;
@@ -167,6 +169,18 @@ export class TargetLayer {
       item.line.show=placement.closed;item.point.show=!placement.closed;
       const positionStart=performance.now();
       if(placement.closed)item.line.positions=positions;else item.point.position=positions[0];
+      if(state.showIds) {
+        this.labels??=this.viewer.scene.primitives.add(new LabelCollection());
+        item.label??=this.labels.add({
+          font:"12px system-ui",showBackground:true,backgroundColor:Color.fromCssColorString("#14202fee"),
+          backgroundPadding:new Cartesian2(5,3),horizontalOrigin:HorizontalOrigin.CENTER,
+          verticalOrigin:VerticalOrigin.BOTTOM,pixelOffset:new Cartesian2(0,-6),
+        });
+        item.label.show=true;item.label.position=positions[0];
+        item.label.text=String(target.id);item.label.id=detail;
+      } else if(item.label) {
+        item.label.show=false;
+      }
       this.metrics.positionMs+=performance.now()-positionStart;
     }
     for(const [key,item] of this.items)if(item.owner===id&&!wanted.has(key))this.release(key,item);
@@ -177,12 +191,17 @@ export class TargetLayer {
       if(hovered)this.tooltip.textContent=`Target ${hovered.targetId} · ${hovered.source} · ${hovered.description}`;
     }
   }
-  release(key,item){item.line.show=false;item.point.show=false;item.line.id=undefined;item.point.id=undefined;this.items.delete(key);this.free.push(item);}
+  release(key,item){
+    item.line.show=false;item.point.show=false;item.line.id=undefined;item.point.id=undefined;
+    if(item.label){item.label.show=false;item.label.id=undefined;}
+    this.items.delete(key);this.free.push(item);
+  }
   remove(id) {
-    this.frames.delete(id);
+    const hadFrame=this.frames.delete(id);
     for(const [key,item] of this.items)if(item.owner===id)this.release(key,item);
     if(this.tooltip && !this.geoHover)this.tooltip.hidden=true;
-    if(!this.frames.size){this.lines.removeAll();this.points.removeAll();this.free=[];}
+    if(!this.frames.size){this.lines.removeAll();this.points.removeAll();this.labels?.removeAll();this.free=[];}
+    if(hadFrame)this.viewer.scene.requestRender();
   }
   get stats(){return {...this.metrics,active:this.visible?this.items.size:0,allocated:this.items.size+this.free.length};}
   framingPoints() {
@@ -196,5 +215,6 @@ export class TargetLayer {
     if(this.hoverFrame)cancelAnimationFrame(this.hoverFrame);
     this.tooltip?.remove();this.frames.clear();this.items.clear();this.free=[];
     this.viewer.scene.primitives.remove(this.lines);this.viewer.scene.primitives.remove(this.points);
+    if(this.labels)this.viewer.scene.primitives.remove(this.labels);
   }
 }

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {JSDOM} from "jsdom";
 import {Cartesian3,Cartographic,Color,Matrix4,Transforms,PrimitiveCollection,Ellipsoid,EntityCollection,EllipsoidTerrainProvider,PerspectiveFrustum} from "cesium";
 import {Scene,defaultVmtiStyle} from "../dist/index.js";
 import {footprintProjection,placeTarget,targetSurfacePoints} from "../dist/targetGeometry.mjs";
@@ -73,7 +74,7 @@ test("target primitives reuse bounded slots, honor visibility and release all re
   layer.destroy();assert.equal(primitives.length,0);assert.ok(requests>0);
 });
 
-test("Scene renders ground-only metadata, rejects off-earth footprints, and cleans up",async()=>{
+test("Scene renders ground-only metadata, rejects off-earth footprints, and cleans up",t=>{
   {
     let flights=0;
     const scene=Object.create(Scene.prototype),primitives=new PrimitiveCollection();
@@ -89,7 +90,30 @@ test("Scene renders ground-only metadata, rejects off-earth footprints, and clea
     scene.upsertPlatforms([platform]);
     assert.equal(scene.targetStats.active,1,"four reported corners work without aircraft position");
     assert.equal(flights,1,"ground-only detections can be framed");
-    const first=scene.targets.items.values().next().value.line.positions[0];
+    const detection=scene.targets.items.values().next().value;
+    const first=detection.line.positions[0];
+    assert.equal(detection.label,undefined,"IDs are hover-only by default");
+    const {window}=new JSDOM();
+    globalThis.window=window;globalThis.document=window.document;
+    t.after(()=>{delete globalThis.document;delete globalThis.window;window.close();});
+    scene.viewer.canvas.getBoundingClientRect=()=>({left:0,top:0});
+    scene.viewer.scene.pick=()=>({id:detection.line.id});
+    scene.targets.pointer={x:20,y:20};
+    scene.targets.tooltip=document.createElement("div");
+    scene.targets.hover();
+    assert.equal(scene.targets.tooltip.hidden,false);
+    assert.match(scene.targets.tooltip.textContent,/^Target 1 ·/);
+    scene.configureModel(platform.id,{preset:"uav",scale:1,showVmtiId:true});
+    assert.equal(detection.label.show,true);
+    assert.equal(detection.label.text,"1");
+    assert.ok(Cartesian3.equals(detection.label.position,first));
+    scene.configureTargets({visible:false});
+    assert.equal(scene.targets.labels.show,false);
+    scene.configureTargets({visible:true});
+    assert.equal(scene.targets.labels.show,true);
+    scene.configureModel(platform.id,{preset:"uav",scale:1,showVmtiId:false});
+    assert.equal(detection.label.show,false);
+    assert.equal(detection.line.id.targetId,"1");
     scene.upsertPlatforms([{...platform,frameCorners:null}]);
     assert.deepEqual(scene.targets.items.values().next().value.line.positions[0],first,"merged platform geometry cannot move detections");
     scene.upsertPlatforms([{...platform,targetFrame:{...targetFrame,key:"2",geometry:{...geometry,frameCornersOffEarth:[true,false,false,false]}}}]);
@@ -143,5 +167,6 @@ test("Scene renders ground-only metadata, rejects off-earth footprints, and clea
     scene.removePlatform(second.id);
     scene.removePlatform(platform.id);assert.equal(scene.targetStats.active,0);assert.equal(scene.targetStats.allocated,0);
     scene.targets.destroy();
+    assert.equal(primitives.length,0,"the persistent label collection is released");
   }
 });
