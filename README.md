@@ -435,5 +435,7 @@ selector. The sample mounts the same control in a custom toolbar. Choose
 Root, a detector from an ST 0601 amendment, or All sources. The initial
 selection is Root. The selector appears when amendments are discovered.
 
+Use `scene.setVmtiSourceTheme('light')` or `scene.setVmtiSourceTheme('dark')` to style both VMTI pickers without resetting the selection. Pass a palette such as `{mode: 'light', surface: '#f5f7fa', text: '#202d3b', input: '#ffffff', border: '#8497a8'}` for custom colors. Omit the argument to inherit the host `--uav3d-*` theme variables, with dark defaults.
+
 See [VMTI source integration](INTEGRATION.md#vmti-source-integration) for
 decoded packets, normalized target frames and synchronization with Leaflet.

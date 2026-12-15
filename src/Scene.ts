@@ -1,4 +1,4 @@
-import { VmtiSourceControl } from "./geo-core/vmtiControl.js";
+import { VmtiSourceControl, type VmtiSourceTheme } from "./geo-core/vmtiControl.js";
 import { selectedVmtiSources, vmtiAppearance, type VmtiSourceConfig } from "./geo-core/vmtiSources.js";
 import {
   Viewer, Cartesian3, Cartographic, Matrix4, Transforms, Quaternion,
@@ -91,6 +91,10 @@ export class Scene {
       this.renderTargets(entry);
       this.viewer.scene.requestRender();
     }
+  }
+
+  setVmtiSourceTheme(theme?: VmtiSourceTheme) {
+    this.sourceControl.setTheme(theme);
   }
 
   mountVmtiSourceControl(host:HTMLElement, platformId?:string) {

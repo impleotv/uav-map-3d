@@ -7,11 +7,33 @@ export interface VmtiSourceChange {
   config: VmtiSourceConfig;
 }
 
+export type VmtiSourceTheme = 'light' | 'dark' | {
+  mode: 'light' | 'dark';
+  surface?: string;
+  text?: string;
+  input?: string;
+  border?: string;
+};
+
+const palettes = {
+  light: {surface:'#f5f7fa', text:'#202d3b', input:'#ffffff', border:'#8497a8'},
+  dark: {surface:'#111d21ed', text:'#d9efe8', input:'#142a31', border:'#416566'}
+};
+
 // A shared DOM control for Leaflet, Cesium and host-provided toolbars.
 // No DOM is accessed until mount, so the geographic core can still run in Node.
 export class VmtiSourceControl {
   private entries = new Map<string, {label:string; state:VmtiSourceState}>();
   private listeners = new Set<() => void>();
+  private theme?: VmtiSourceTheme;
+  private readonly themeListeners = new Set<() => void>();
+
+  /** Omit the argument to inherit the host's 3D theme again. */
+  setTheme(theme?: VmtiSourceTheme) {
+    this.theme = typeof theme === 'object' ? {...theme} : theme;
+    for (const apply of this.themeListeners) apply();
+  }
+
   constructor(private change: (event:VmtiSourceChange) => void) {}
 
   get(id:string) {
@@ -42,15 +64,33 @@ export class VmtiSourceControl {
     const doc = host.ownerDocument;
     const bar = doc.createElement('div');
     bar.className = 'uav-vmti-control';
-    bar.style.cssText = 'align-items:center;gap:5px;max-width:100%;padding:4px 6px;background:#111d21ed;color:#d9efe8;border-radius:5px;font:11px "Segoe UI",sans-serif;pointer-events:auto';
+    bar.style.cssText = 'align-items:center;gap:5px;max-width:100%;padding:4px 6px;border-radius:5px;font:11px "Segoe UI",sans-serif;pointer-events:auto';
     const picker = (name:string) => {
       const select = doc.createElement('select');
       select.setAttribute('aria-label',name);
-      select.style.cssText = 'box-sizing:border-box;min-width:0;max-width:180px;height:24px;appearance:auto;padding:0 4px;font:inherit;line-height:normal;cursor:pointer;color:inherit;background:#142a31;border:1px solid #416566;border-radius:4px';
+      select.style.cssText = 'box-sizing:border-box;min-width:0;max-width:180px;height:24px;appearance:auto;padding:0 4px;font:inherit;line-height:normal;cursor:pointer;color:inherit;border:1px solid;border-radius:4px';
       return select;
     };
     const platforms = picker('VMTI platform');
     const select = picker('VMTI source');
+    const applyTheme = () => {
+      const theme = typeof this.theme === 'string' ? {mode:this.theme} : this.theme;
+      const colors = theme ? palettes[theme.mode] : {
+        surface:'var(--uav3d-surface-background, #111d21ed)',
+        text:'var(--uav3d-text-color, #d9efe8)',
+        input:'var(--uav3d-input-background, #142a31)',
+        border:'var(--uav3d-border-color, #416566)'
+      };
+      bar.style.colorScheme = theme?.mode ?? 'var(--uav3d-color-scheme, dark)';
+      bar.style.backgroundColor = theme?.surface ?? colors.surface;
+      bar.style.color = theme?.text ?? colors.text;
+      for (const field of [platforms, select]) {
+        field.style.backgroundColor = theme?.input ?? colors.input;
+        field.style.borderColor = theme?.border ?? colors.border;
+      }
+    };
+    this.themeListeners.add(applyTheme);
+    applyTheme();
     bar.append('VMTI',platforms,select);
     for (const event of ['pointerdown','mousedown','click','dblclick','wheel','keydown','touchstart'])
       bar.addEventListener(event,e => e.stopPropagation());
@@ -86,6 +126,6 @@ export class VmtiSourceControl {
     };
     this.listeners.add(refresh);
     refresh();
-    return () => { this.listeners.delete(refresh); bar.remove(); };
+    return () => { this.themeListeners.delete(applyTheme); this.listeners.delete(refresh); bar.remove(); };
   }
 }
