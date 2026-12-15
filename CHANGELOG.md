@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.9.1](https://github.com/impleotv/uav-map-3d/compare/v0.9.0...v0.9.1) (2026-12-15)
+
+### Bug Fixes
+
+* **vmti:** inherit toolbar colors and support live selector themes ([37cc950](https://github.com/impleotv/uav-map-3d/commit/37cc95053b28428536d00d23c53a9ad7c50b0058))
+
 ## [0.9.0](https://github.com/impleotv/uav-map-3d/compare/v0.8.1...v0.9.0) (2026-12-15)
 
 ### Features
