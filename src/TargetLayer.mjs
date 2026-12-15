@@ -18,8 +18,8 @@ export class TargetLayer {
       const left=ScreenSpaceEventType.LEFT_CLICK;
       const previous=handler.getInputAction(left);
       const click=event=>{
-        const picked=this.geoPlatforms.size ? this.pick(event.position) : null;
-        const vmti=this.visible && vmtiHit(picked);
+        const picked=this.geoPlatforms.size || this.items.size ? this.pick(event.position) : null;
+        const vmti=this.visible && (vmtiHit(picked) ?? (picked?.vmti && picked.selection ? {detail:picked.selection} : null));
         const diagnostic=diagnosticHit(picked);
         const data=vmti?.detail ?? diagnostic?.point;
         if(!data) {
@@ -80,7 +80,7 @@ export class TargetLayer {
     if(this.geoHover){this.refreshGeoTooltip();return;}
     this.tooltip.hidden=!detail?.vmti;
     if(detail?.vmti) {
-      this.tooltip.textContent=`Target ${detail.targetId} · ${detail.source} · ${detail.description}`;
+      this.tooltip.textContent=`Target ${detail.prefix??""}${detail.targetId} · ${detail.source} · ${detail.description}`;
       this.tooltip.style.left=`${Math.max(0,Math.min(this.pointer.x+12,window.innerWidth-360))}px`;
       this.tooltip.style.top=`${Math.min(this.pointer.y+12,window.innerHeight-70)}px`;
     }
@@ -110,16 +110,20 @@ export class TargetLayer {
     this.viewer.scene.requestRender();
   }
   invalidateSurface(){this.surfaceRevision++;}
-  upsert(id,source,generation,frame,corners,project,shared=false,style=defaultVmtiStyle,showIds=false) {
-    if(!frame?.targets.length){this.remove(id);return;}
+  /** @param {{platformId:string,sourceKey:string,sourceLabel:string,prefix:string,color?:string}} [report] */
+  upsert(id,source,generation,frame,corners,project,shared=false,style=defaultVmtiStyle,showIds=false,report=undefined) {
+    const platformId=id;
+    if(report)id=JSON.stringify([id,report.sourceKey]);
+    if(!frame?.targets.length){this.removeFrame(id);return;}
     let state=this.frames.get(id);
     const next={corners:corners||[]};
-    if(state?.generation!==generation){this.remove(id);state=null;}
+    if(state?.generation!==generation){this.removeFrame(id);state=null;}
     const changed=!state||state.frame!==frame||!equalGroundGeometry(state.targetGround,next)||
       state.revision!==this.surfaceRevision||state.source!==source||state.showIds!==showIds||
+      state.report?.color!==report?.color||state.report?.prefix!==report?.prefix||state.report?.sourceLabel!==report?.sourceLabel||
       (state.style!==style&&styleKeys.some(key=>state.style[key]!==style[key]));
     if(!state)state={generation,ground:undefined};
-    Object.assign(state,{frame,source,project,shared,targetGround:next,revision:this.surfaceRevision,style,showIds});
+    Object.assign(state,{platformId,report,frame,source,project,shared,targetGround:next,revision:this.surfaceRevision,style,showIds});
     state.ground=smoothGroundGeometry(state.ground,next,0,project);
     this.frames.set(id,state);
     if(changed&&this.visible){this.draw(id,state);this.viewer.scene.requestRender();}
@@ -127,7 +131,7 @@ export class TargetLayer {
   tick(elapsed,sharedCorners) {
     if(!this.visible)return;
     for(const [id,state] of this.frames) {
-      const shared=state.shared?sharedCorners(id):null;
+      const shared=state.shared?sharedCorners(state.platformId):null;
       const ground=shared?{corners:shared}:smoothGroundGeometry(state.ground,state.targetGround,elapsed,state.project);
       if(!equalGroundGeometry(ground,state.ground)) {
         state.ground=ground;this.draw(id,state);
@@ -156,7 +160,14 @@ export class TargetLayer {
       this.metrics.surfaceMs+=performance.now()-surfaceStart;
       const detail={vmti:true,key,targetId:target.id,source:state.source,description:placement.description};
       item.line.id=detail;item.point.id=detail;
-      const color=placement.estimated?estimatedColor:reportedColor;
+      if(state.report) {
+        const {platformId,sourceKey,sourceLabel,prefix}=state.report;
+        detail.source=state.source+" · "+sourceLabel;
+        detail.prefix=prefix;
+        detail.selection={platformId,sourceKey,sourceLabel,prefix,targetId:target.id,branchId:"original",branchLabel:sourceLabel,
+          provenance:sourceKey==="root"?"original-reported":"amended-reported"};
+      }
+      const color=state.report?.color ?? (placement.estimated?estimatedColor:reportedColor);
       if(item.estimated!==placement.estimated||item.color!==color) {
         const fill=Color.fromCssColorString(color);
         item.line.material=placement.estimated
@@ -177,7 +188,7 @@ export class TargetLayer {
           verticalOrigin:VerticalOrigin.BOTTOM,pixelOffset:new Cartesian2(0,-6),
         });
         item.label.show=true;item.label.position=positions[0];
-        item.label.text=String(target.id);item.label.id=detail;
+        item.label.text=(state.report?.prefix??"")+target.id;item.label.id=detail;
       } else if(item.label) {
         item.label.show=false;
       }
@@ -188,7 +199,7 @@ export class TargetLayer {
     if(this.tooltip&&this.hoverKey) {
       const hovered=this.items.get(this.hoverKey)?.line.id;
       this.tooltip.hidden=!hovered;
-      if(hovered)this.tooltip.textContent=`Target ${hovered.targetId} · ${hovered.source} · ${hovered.description}`;
+      if(hovered)this.tooltip.textContent=`Target ${hovered.prefix??""}${hovered.targetId} · ${hovered.source} · ${hovered.description}`;
     }
   }
   release(key,item){
@@ -196,7 +207,12 @@ export class TargetLayer {
     if(item.label){item.label.show=false;item.label.id=undefined;}
     this.items.delete(key);this.free.push(item);
   }
-  remove(id) {
+  retain(id,keys) {
+    for(const [owner,state] of this.frames)
+      if(state.platformId===id&&!keys.includes(state.report?.sourceKey))this.removeFrame(owner);
+  }
+  remove(id){this.retain(id,[]);}
+  removeFrame(id) {
     const hadFrame=this.frames.delete(id);
     for(const [key,item] of this.items)if(item.owner===id)this.release(key,item);
     if(this.tooltip && !this.geoHover)this.tooltip.hidden=true;

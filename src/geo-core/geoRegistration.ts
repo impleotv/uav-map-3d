@@ -47,6 +47,9 @@ export type GeoRegistrationBranch = {
 export type GeoRegistrationChangeDetail = { platformId: string; options: GeoRegistrationSettings };
 export type GeoRegistrationBranchesDetail = { platformId: string; branches: GeoRegistrationBranch[] };
 export type VmtiSelectionDetail = {
+  sourceKey?: string;
+  sourceLabel?: string;
+  prefix?: string;
   platformId: string;
   branchId: string;
   branchLabel: string;
@@ -62,6 +65,9 @@ export type VmtiSelectionDetail = {
   timestamp?: number | string;
 };
 export type VmtiTarget = {
+  sourceKey?: string;
+  sourceLabel?: string;
+  prefix?: string;
   id: string;
   generatedId?: boolean;
   elevation?: PresentationAltitude;
@@ -302,6 +308,7 @@ export function visibleBranch(options: GeoRegistrationSettings, id: string) {
 
 const colors = ['#22C55E', '#3B82F6', '#A855F7', '#06B6D4', '#EF4444', '#EC4899'];
 export class GeographicState {
+  vmtiClassificationVisible = true;
   views: Representation[] = [];
   options = defaultSettings();
   private readonly palette = new Map<string, string>();

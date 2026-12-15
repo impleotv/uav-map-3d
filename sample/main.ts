@@ -1,5 +1,5 @@
 import "@impleotv-pm/uav-map-3d/styles.css";
-import { Scene } from "@impleotv-pm/uav-map-3d";
+import { Scene, vmtiReportsIn } from "@impleotv-pm/uav-map-3d";
 import {BoundingSphere,Cartesian3,HeadingPitchRange} from "cesium";
 import type { Platform, ModelConfig, Target } from "@impleotv-pm/uav-map-3d";
 
@@ -14,6 +14,8 @@ for(let i=0;i<10;i++)select.add(new Option(`Platform ${i+1}`,`demo-${i}`));
 select.onchange=()=>scene.select(select.value);
 document.querySelector<HTMLButtonElement>("#fit")!.onclick=()=>scene.fitAll();
 for(const mode of ["follow","sensor","orbit"] as const) document.querySelector<HTMLButtonElement>(`#${mode}`)!.onclick=()=>scene.setCameraMode(mode);
+scene.mountVmtiSourceControl(document.querySelector<HTMLElement>("#controls")!);
+const detectors=vmtiReportsIn({74:{},101:[{143:"AQ==",74:{}}]}).sources;
 const targetToggle=document.querySelector<HTMLInputElement>("#targets")!;
 targetToggle.onchange=()=>scene.configureTargets({visible:targetToggle.checked});
 let latestPlatforms:Platform[]=[];
@@ -78,6 +80,8 @@ const update=()=>{
     });
     platform.generation="1";
     platform.targetFrame={key:`${i}:${ticks}`,geometry:{...platform},targets};
+    if (i===0) platform.vmtiReports=detectors.map((source,n)=>({source,targets:[],
+      frame:{...platform.targetFrame!,targets:n ? targets.slice(0,5) : targets}}));
   }
   latestPlatforms=platforms;
   scene.upsertPlatforms(platforms);secondary?.upsertPlatforms(platforms);ticks++;

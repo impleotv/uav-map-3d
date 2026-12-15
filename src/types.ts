@@ -1,3 +1,6 @@
+import type { VmtiReport, VmtiSourceState } from "./geo-core/vmtiSources.js";
+import type { VmtiSourceChange } from "./geo-core/vmtiControl.js";
+export interface VmtiFrameReport extends VmtiReport { frame?: TargetFrame | null }
 export type Attitude = { heading: number; pitch: number; roll: number };
 export type LineStyle = { color: string; width: number; opacity: number };
 export type TargetStyle = { color: string; width: number; crosshairSize: number };
@@ -7,6 +10,8 @@ export type Position = { latitude: number; longitude: number; height: number; re
 export type GroundPosition = Omit<Position,"height"> & {height?:number};
 export type Platform = {
   generation?: string;
+  vmtiReports?: VmtiFrameReport[];
+  vmtiSourceState?: VmtiSourceState;
   targetFrame?: TargetFrame | null;
   id: string;
   sourceId: string;
@@ -63,6 +68,7 @@ export type SceneOptions = {
   assetBaseUrl: string;
   cesiumBaseUrl: string;
   onCorrespondenceSelect?: (detail: import("./geoPresentation.js").CorrespondenceSelectionDetail) => void;
+  onVmtiSourceChange?: (event:VmtiSourceChange) => void;
   onVmtiSelect?: (detail: import("./geoPresentation.js").VmtiSelectionDetail) => void;
   onSelect?: (id: string | null) => void;
   onError?: (message: string) => void;

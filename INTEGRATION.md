@@ -211,3 +211,43 @@ leaves the others intact. Remove expired platforms with `removePlatform(id)`
 or `resetSource(sourceId)`. Stop subscriptions, detach host listeners and call
 `scene.destroy()` on unmount. See the [example walkthrough](HOWTO.md#try-the-examples)
 and [packed-consumer checks](README.md#development-and-verification).
+
+## VMTI source integration
+
+The built-in control is opt-in. For decoded geographic detections, enable
+`scene.setVmtiSourceControlEnabled(true)` and use `scene.updatePlatformData`
+with decoded `klv`. For normalized input, supply `Platform.vmtiReports`.
+Each report contains a source descriptor, geographic `targets` and an
+optional normalized `frame` with that detector's geometry and image targets.
+The original `targetFrame` input remains available for single-source hosts.
+
+```js
+import { Scene, geographicVmtiReports } from "@impleotv-pm/uav-map-3d";
+const scene = new Scene(container, {
+  ...options,
+  onVmtiSourceChange({platformId, config}) {
+    map.SetVmtiSourceConfig(platformId, config);
+  }
+});
+scene.upsertPlatforms([{...platform, vmtiReports: geographicVmtiReports(packet)}]);
+const detach = scene.mountVmtiSourceControl(toolbar, platform.id);
+const state = scene.getVmtiSourceState(platform.id);
+if (state) scene.setVmtiSourceConfig(platform.id, {...state.config, selection: "all"});
+// Call detach() when the toolbar is removed.
+```
+
+For a custom decoder, `vmtiReportsIn(packet)` returns the source descriptors
+and a map of decoded local sets by key. Normalize each frame independently.
+Supply `vmtiSourceState` on the platform to use a shared catalog. Apply only
+fresh reports and send an empty array to clear the frame. Supply all geographic
+targets for geographic presentation and include them in the frame for mixed
+geographic and projected rendering.
+
+`getVmtiSourceState(id)` returns a detached snapshot. Select `root`, `all` or a
+source key. Keys derived from unique Tag 143 values are stable. Positional
+keys are session-only. `colorBySource`, `showPrefix` and per-source color
+overrides are shared with the 2D control. Line widths follow the scene style.
+Programmatic changes redraw without firing the callback. Use
+`sourceKey` together with the original `targetId` in selection details.
+Source selection affects detections independently of telemetry amendment
+selection and geographic comparison.

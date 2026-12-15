@@ -170,3 +170,36 @@ test("Scene renders ground-only metadata, rejects off-earth footprints, and clea
     assert.equal(primitives.length,0,"the persistent label collection is released");
   }
 });
+
+test("per-source target frames with matching IDs redraw independently while paused",async()=>{
+    let flights=0;
+    const scene=Object.create(Scene.prototype),primitives=new PrimitiveCollection();
+    Object.assign(scene,{platforms:new Map(),selected:null,mode:"orbit",destroyed:false,initialFramed:false,
+      geoid:()=>0,modelChecks:new Map(),frustumStyle:normalizeFrustumStyle(),options:{assetBaseUrl:"http://localhost/scene/"},
+      viewer:{entities:new EntityCollection(),terrainProvider:new EllipsoidTerrainProvider(),canvas:{clientWidth:1000,clientHeight:700},resize(){},
+        scene:{primitives,requestRender(){},globe:{getHeight:()=>0,pick:()=>undefined},screenSpaceCameraController:{}},
+        camera:{frustum:new PerspectiveFrustum(),cancelFlight(){},lookAtTransform(){},setView(){},flyToBoundingSphere(){flights++;}}}});
+    scene.targets=new TargetLayer(scene.viewer);
+    const geometry={...{position:null,attitude:null,sensor:null,fov:null,frameCenter:null,frameCorners:null,range:null},frameCorners:[{latitude:32.01,longitude:34},{latitude:32.01,longitude:34.01},{latitude:32,longitude:34.01},{latitude:32,longitude:34}]};
+    const targetFrame={key:"1",geometry,targets:[{id:"1",box:{left:0.1,top:0.1,right:0.2,bottom:0.2}}]};
+    const platform={...geometry,id:"a:258",sourceId:"a",generation:"1",name:"A",timestamp:null,targetFrame};
+    const {vmtiReportsIn}=await import("../dist/index.js");
+    const {sources}=vmtiReportsIn({74:{},101:[{143:"AQ==",74:{}}]});
+    const vmtiReports=sources.map(source=>({source,targets:[],frame:targetFrame}));
+    scene.upsertPlatforms([{...platform,vmtiReports}]);
+    const state=scene.getVmtiSourceState(platform.id);
+    assert.equal(scene.targetStats.active,1);
+    scene.setVmtiSourceConfig(platform.id,{...state.config,selection:"all"});
+    assert.equal(scene.targetStats.active,2);
+    assert.deepEqual([...scene.targets.items.values()].map(i=>i.line.id.selection.sourceKey),["root","msid:AQ=="]);
+    scene.setVmtiSourceConfig(platform.id,{...state.config,selection:"msid:AQ=="});
+    assert.equal(scene.targetStats.active,1);
+    scene.upsertPlatforms([{...platform,vmtiReports:vmtiReports.slice(0,1)}]);
+    assert.equal(scene.targetStats.active,0);
+    scene.upsertPlatforms([{...platform,vmtiReports}]);
+    assert.equal(scene.targetStats.active,1);
+    assert.equal(flights,1);
+    scene.removePlatform(platform.id);
+    assert.equal(scene.getVmtiSourceState(platform.id),undefined);
+    assert.equal(scene.targetStats.active,0);
+});

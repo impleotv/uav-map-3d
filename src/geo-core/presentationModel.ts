@@ -97,7 +97,7 @@ export interface PresentationModel {
 
 export function presentTargets(targets: VmtiTarget[], provenance: PresentationTarget['provenance'],
   style: (color?: string) => PresentationStyle): PresentationTarget[] {
-  return targets.map(target => ({ ...target, provenance, style: pathStyle(style(target.color)) }));
+  return targets.map(target => ({ ...target, provenance: target.sourceKey ? (target.sourceKey === 'root' ? 'original-reported' : 'amended-reported') : provenance, style: pathStyle(style(target.color)) }));
 }
 
 // Shared by the comparison renderer and external consumers. Defer potentially large

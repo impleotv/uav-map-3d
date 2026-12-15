@@ -7,6 +7,9 @@ export type GeoStyle = {
 };
 
 export interface GeoPresentationTarget {
+  sourceKey?: string;
+  sourceLabel?: string;
+  prefix?: string;
   id: string;
   /** Reported detection color, when supplied by the decoder. */
   color?: string;
@@ -25,6 +28,9 @@ export interface GeoPresentationTarget {
 }
 
 export interface VmtiSelectionDetail {
+  sourceKey?: string;
+  sourceLabel?: string;
+  prefix?: string;
   platformId: string;
   branchId: string;
   branchLabel: string;

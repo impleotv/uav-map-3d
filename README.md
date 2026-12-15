@@ -427,3 +427,13 @@ Without Make, use `npm run release` or `npm run release -- --preview`, optionall
 adding a version/bump argument. Consumers can use a semver range from GitHub
 Packages and commit their generated lockfiles. Source uses
 `UNLICENSED` metadata; asset/dependency notices are in [NOTICE.md](NOTICE.md).
+
+## VMTI source selection
+
+Call `scene.setVmtiSourceControlEnabled(true)` to enable the compact built-in
+selector. The sample mounts the same control in a custom toolbar. Choose
+Root, a detector from an ST 0601 amendment, or All sources. The initial
+selection is Root. The selector appears when amendments are discovered.
+
+See [VMTI source integration](INTEGRATION.md#vmti-source-integration) for
+decoded packets, normalized target frames and synchronization with Leaflet.

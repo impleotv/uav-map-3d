@@ -1,3 +1,5 @@
+export * from "./geo-core/vmtiSources.js";
+export * from "./geo-core/vmtiControl.js";
 export { Scene } from "./Scene.js";
 export type * from "./types.js";
 export type * from "./modelTypes.js";

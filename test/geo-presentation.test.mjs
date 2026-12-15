@@ -1126,3 +1126,20 @@ test("heat uses summed intensity, local metric radius, transparent edges and sho
   const crossing=heatRaster([[10,179.999],[10,-179.999]],style);
   assert.ok(crossing.west>crossing.east && crossing.span<.01);
 });
+
+test("decoded source selection does not switch platform telemetry",()=>{
+  const {scene}=fixture();
+  const target={101:[{id:7,17:{latitude:41,longitude:-105}}]};
+  const config={selection:"all",showPrefix:true,colorBySource:true,overrides:{}};
+  scene.updatePlatformData("p",{klv:{23:41,24:-105,74:target,101:[{23:42,143:"AQ==",74:target}]}});
+  scene.setVmtiSourceConfig("p",config);
+  const branch=()=>scene.getEffectivePresentationModel("p").branches[0];
+  assert.deepEqual(branch().targets.map(t=>[t.sourceKey,t.id]),[["root","7"],["msid:AQ==","7"]]);
+  assert.equal(branch().targetsShown,2);
+  scene.setVmtiSourceConfig("p",{...config,selection:"msid:AQ=="});
+  assert.equal(branch().targets.length,1);
+  assert.equal(branch().center[0],41);
+  scene.updatePlatformData("p",{klv:{74:target}});
+  assert.equal(branch().targets.length,0);
+  scene.removePlatform("p");
+});

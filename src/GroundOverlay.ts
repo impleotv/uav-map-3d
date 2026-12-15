@@ -1,3 +1,5 @@
+import { selectedVmtiTargets, type VmtiSourceState } from "./geo-core/vmtiSources.js";
+import { presentTargets } from "./geo-core/presentationModel.js";
 import {
   ArcType, BillboardGraphics, CallbackProperty, Cartesian3, Cartographic, ClassificationType,
   Color, ConstantPositionProperty, Entity, GroundPolylinePrimitive, GroundPrimitive, HeightReference,
@@ -240,6 +242,7 @@ export class GroundOverlay {
   singleVmti?: GeoVmtiOptions;
   get vmti() { return this.comparison ? this.comparison.vmti : this.singleVmti; }
   descriptors: GeoRegistrationDescriptor[] = [];
+  private effectiveBranches?: GeoPresentationBranch[];
   private effectiveLayers?: EffectiveGeoPresentationModel["layers"];
   private targetStyle?: VmtiStyle;
   private stale=false;
@@ -285,7 +288,7 @@ export class GroundOverlay {
     const mode=this.comparison?.mode ?? (source.mode==="legacy" ? "legacy" :
       source.mode==="corrected" || (source.mode==="all" && (this.selection ?? selected?.id ?? "original")!=="original")
         ? "corrected" : "original");
-    const branches=source.branches.map((branch,i)=>{
+    const branches=(this.effectiveBranches ?? source.branches).map((branch,i)=>{
       const b=this.descriptors[i];
       const opts=this.style(branch);
       const outline=branch.styles.footprint;
@@ -306,7 +309,7 @@ export class GroundOverlay {
     return structuredClone({...source,mode,layers,branches});
   }
 
-  sync(native: Ground | undefined, origin: Cartesian3 | undefined, visible: boolean, platform: Platform, nativeColor: string, showTargets=true, vmtiStyle?:VmtiStyle) {
+  sync(native: Ground | undefined, origin: Cartesian3 | undefined, visible: boolean, platform: Platform, nativeColor: string, showTargets=true, vmtiStyle?:VmtiStyle, sources?:VmtiSourceState) {
     const model = this.snapshot;
     const config = model && this.comparison;
     const keep = new Set<string>();
@@ -332,7 +335,13 @@ export class GroundOverlay {
     if (!model) draw("",undefined,this.options);
     this.targetStyle=vmtiStyle;
     this.stale=!!platform.stale;
-    const targets=model?.branches.map(geographicTargets) ?? [];
+    this.effectiveBranches=model?.branches.map(branch=>{
+      if (!sources || !platform.vmtiReports || branch!==single) return branch;
+      const selected=selectedVmtiTargets(sources,platform.vmtiReports);
+      return {...branch,targetSource:"reported",validity:{...branch.validity,targets:!!selected.length},
+        targets:presentTargets(selected,"original-reported",color=>({color}))};
+    });
+    const targets=this.effectiveBranches?.map(geographicTargets) ?? [];
     const vmti=this.vmti;
     const sourceVmti=model?.layers.vmti;
     const live=visible && !platform.stale;

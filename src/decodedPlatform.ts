@@ -1,3 +1,4 @@
+import {amendAliases,geographicVmtiReports,vmtiReportsIn,type VmtiReport} from "./geo-core/vmtiSources.js";
 import {DecodedGeoResolver, coordinateNumber, validPoint} from "./geo-core/index.js";
 import type {DecodedGeoUpdate, GeoCoordinate} from "./geo-core/index.js";
 import type {Platform, Position} from "./types.js";
@@ -21,6 +22,8 @@ const ground=([latitude,longitude]:GeoCoordinate)=>({latitude,longitude});
 /** Keep native fallback telemetry separate from effective fields of any previously selected amendment. */
 export class DecodedPlatform {
   readonly resolver:DecodedGeoResolver;
+  reports:VmtiReport[]=[];
+  private center:Record<string,unknown>={};
   native:Platform;
   constructor(id:string, sourceId:string, generation?:string, native?:Platform) {
     this.resolver=new DecodedGeoResolver(id);
@@ -31,6 +34,12 @@ export class DecodedPlatform {
   update(input:DecodedPlatformUpdate) {
     const {klv,geoRegistration,name,stale}=input;
     this.resolver.update({klv,geoRegistration});
+    if (klv === null) { this.center={}; this.reports=[]; }
+    else if (klv) {
+      for (const tag of ['23','24']) if (tag in klv) this.center[tag]=klv[tag];
+      if (vmtiReportsIn(klv).sources.length || amendAliases.some(k=>k in klv))
+        this.reports=geographicVmtiReports(klv,this.center);
+    }
     this.native={...this.native,name:name ?? this.native.name,stale:stale ?? this.native.stale};
   }
 

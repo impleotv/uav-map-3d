@@ -1,3 +1,5 @@
+import { VmtiSourceControl } from "./geo-core/vmtiControl.js";
+import { selectedVmtiSources, vmtiAppearance, type VmtiSourceConfig } from "./geo-core/vmtiSources.js";
 import {
   Viewer, Cartesian3, Cartographic, Matrix4, Transforms, Quaternion,
   Cartesian2, Color, ColorMaterialProperty, ArcType, ConstantPositionProperty, ConstantProperty, CallbackProperty, Entity, PolygonHierarchy,
@@ -30,7 +32,7 @@ import { readGeoidGrid } from "./geoid.mjs";
 import { TargetLayer } from "./TargetLayer.mjs";
 import { normalizeTargetStyle, targetCrosshairImage } from "./targetStyle.mjs";
 import { normalizeVmtiStyle } from "./vmtiStyle.mjs";
-import type { Platform, ModelConfig, SceneOptions, MapConfig, CameraMode, Position, GroundPosition, FrustumStyle, LineStyle, VmtiStyle } from "./types.js";
+import type { VmtiFrameReport, Platform, ModelConfig, SceneOptions, MapConfig, CameraMode, Position, GroundPosition, FrustumStyle, LineStyle, VmtiStyle } from "./types.js";
 
 type PlatformPose = {position: Cartesian3; orientation?: Quaternion};
 type GroundGeometry = {center?: Cartesian3; corners: (Cartesian3 | undefined)[]};
@@ -68,6 +70,55 @@ export class Scene {
   private options: SceneOptions;
   private frustumStyle: FrustumStyle = normalizeFrustumStyle();
   private targets?: TargetLayer;
+  private decodedSources=false;
+  private control?: VmtiSourceControl;
+  private unmountVmti?: () => void;
+  private get sourceControl() {
+    return this.control ??= new VmtiSourceControl(event => {
+      this.setVmtiSourceConfig(event.platformId,event.config);
+      this.options.onVmtiSourceChange?.(event);
+    });
+  }
+
+  getVmtiSourceState(id:string) { return this.sourceControl.get(id); }
+
+  setVmtiSourceConfig(id:string, config:VmtiSourceConfig) {
+    this.sourceControl.configure(id,config);
+    const entry=this.platforms.get(id);
+    if (entry) {
+      if (entry.decoded) this.enableDecodedSources(entry);
+      this.syncOverlay(entry);
+      this.renderTargets(entry);
+      this.viewer.scene.requestRender();
+    }
+  }
+
+  mountVmtiSourceControl(host:HTMLElement, platformId?:string) {
+    return this.sourceControl.mount(host,platformId);
+  }
+
+  private enableDecodedSources(entry: Entry) {
+    if (!entry.decoded || !entry.overlay) return;
+    const {id,name}=entry.data;
+    entry.data.vmtiReports=entry.decoded.reports;
+    this.sourceControl.update(id,name,entry.decoded.reports.map(r=>r.source));
+    entry.overlay.singleVmti ??= {centroids:true,boundingBoxes:true,boundaries:true};
+  }
+
+  setVmtiSourceControlEnabled(enabled:boolean) {
+    this.decodedSources=enabled;
+    if (enabled) for (const entry of this.platforms.values()) {
+      if (entry.decoded) {this.enableDecodedSources(entry);this.render(entry);}
+    }
+    this.unmountVmti?.();
+    this.unmountVmti=undefined;
+    if (!enabled) return;
+    const host=document.createElement("div");
+    host.style.cssText="position:absolute;left:50%;top:8px;transform:translateX(-50%);max-width:80%;z-index:2";
+    this.viewer.container.appendChild(host);
+    const cleanup=this.mountVmtiSourceControl(host);
+    this.unmountVmti=()=>{cleanup();host.remove();};
+  }
   private amendIndex = -1;
   private legend?: RegistrationLegend;
 
@@ -338,7 +389,7 @@ export class Scene {
     if (!overlay) return;
     overlay.sync(entry.ground,entry.pose?.position,entry.config.visible !== false,entry.data,
       entry.config.frustum?.groundOutline?.color ?? this.frustumStyle.groundOutline.color,
-      this.targets?.visible!==false && entry.config.showVmtiTargets!==false,entry.config.vmtiStyle);
+      this.targets?.visible!==false && entry.config.showVmtiTargets!==false,entry.config.vmtiStyle,this.control?.get(entry.data.id));
     if (!overlay.snapshot) return;
     this.targets?.setGeoTargets(entry.data.id,overlay.hasInteractions);
     const platformId=entry.data.id;
@@ -428,6 +479,7 @@ export class Scene {
     for (const entry of this.platforms.values()) if (entry.decoded && entry.overlay) {
       const {data,model}=entry.decoded.resolve(index,!!entry.overlay.comparison);
       entry.data=data;
+      if(this.control?.get(data.id)) this.enableDecodedSources(entry);
       entry.overlay.snapshot=model;
       this.render(entry);
     }
@@ -452,16 +504,22 @@ export class Scene {
       this.resetRegistration(entry);
       entry.pose=undefined;entry.ground=undefined;entry.targetGround=undefined;
       this.targets?.remove(data.id);
+      this.control?.remove(data.id);
     }
     if (!entry) {
       entry = { data, config: {...defaults}, model: this.viewer.entities.add({id:data.id}), graphics:[], lines:[] };
       this.platforms.set(data.id,entry);
     }
+    const useDecodedSources=decoded && (this.decodedSources || this.control?.get(data.id));
+    if (useDecodedSources) data.vmtiReports=decoded.reports;
+    if (data.vmtiReports) this.sourceControl.update(data.id,data.name || data.id,data.vmtiReports.map(r=>r.source),data.vmtiSourceState);
+    else if(entry.data.vmtiReports) this.control?.remove(data.id);
     entry.data = data;
     if (decoded && snapshot) {
       entry.decoded=decoded;
       entry.overlay ??= new GroundOverlay(this.viewer,data.id);
       entry.overlay.snapshot=snapshot;
+      if (useDecodedSources) this.enableDecodedSources(entry);
     } else if (entry.decoded) entry.decoded.native=data;
     this.render(entry);
   }
@@ -658,15 +716,45 @@ export class Scene {
     }
   }
 
+  // Geographic-only inputs can also be drawn when no presentation model is active.
+  private reportFrame(platform:Platform,report:VmtiFrameReport) {
+    if (report.frame || !report.targets.length) return report.frame;
+    const point=([latitude,longitude]:GeoCoordinate)=>({latitude,longitude});
+    return {key:report.source.key,geometry:platform,targets:report.targets.map(t=>({
+      id:t.id,center:t.center && point(t.center),boundary:(t.boundary ?? t.rectangle)?.map(point)
+    }))};
+  }
+
   private renderTargets(entry: Entry) {
     if(!this.targets)return;
-    const frame=entry.data.targetFrame;
-    if (entry.overlay?.vmti) {
-      if (this.targets.frames.has(entry.data.id)) this.targets.remove(entry.data.id);
+    const {id,targetFrame,vmtiReports,stale}=entry.data;
+    if (entry.overlay?.vmti || stale || entry.config.visible===false || entry.config.showVmtiTargets===false) {
+      this.targets.remove(id);
       return;
     }
-    if(!frame||entry.data.stale||entry.config.visible===false||entry.config.showVmtiTargets===false){this.targets.remove(entry.data.id);return;}
-    if(!this.targets.visible)return;
+    if (!this.targets.visible) return;
+    const state=vmtiReports && this.sourceControl.get(id);
+    if (state && vmtiReports) {
+      const frames=selectedVmtiSources(state).flatMap(source=>{
+        const report=vmtiReports.find(r=>r.source.key===source.key);
+        const frame=report && this.reportFrame(entry.data,report);
+        if (!frame?.targets.length) return [];
+        return [{frame,source,appearance:vmtiAppearance(source,state.config)}];
+      });
+      this.targets.retain(id,frames.map(f=>f.source.key));
+      for(const {frame,source,appearance} of frames)
+        this.renderFrame(entry,frame,{platformId:id,sourceKey:source.key,sourceLabel:source.label,
+          color:appearance.color,prefix:appearance.prefix});
+    } else {
+      this.targets.retain(id,[undefined]);
+      if (targetFrame) this.renderFrame(entry,targetFrame);
+      else this.targets.remove(id);
+    }
+  }
+
+  private renderFrame(entry:Entry,frame:NonNullable<Platform["targetFrame"]>,
+      source?:{platformId:string;sourceKey:string;sourceLabel:string;color?:string;prefix:string}) {
+    if (!this.targets) return;
     // The detection packet supplies geometry, never independently merged fields.
     const data=frame.geometry;
     const ellipsoidGround=this.viewer.terrainProvider instanceof EllipsoidTerrainProvider;
@@ -691,7 +779,7 @@ export class Scene {
       range:data.range,ellipsoidGround,intersect:(direction:Cartesian3)=>position?this.intersect(position,direction):undefined,project});
     const corners=ground.corners.length===4&&ground.corners.every(Boolean)&&!data.frameCornersOffEarth?.some(Boolean)?ground.corners:[];
     const shared=!!entry.targetGround&&equalGroundGeometry({corners},{corners:entry.targetGround.corners});
-    this.targets.upsert(entry.data.id,presentationName(entry.config,entry.data.name),entry.data.generation??"",frame,corners,project,shared,entry.config.vmtiStyle,entry.config.showVmtiId===true);
+    this.targets.upsert(entry.data.id,presentationName(entry.config,entry.data.name),entry.data.generation??"",frame,corners,project,shared,entry.config.vmtiStyle,entry.config.showVmtiId===true,source);
   }
 
   private applyPlatformPose(entry: Entry, pose: PlatformPose) {
@@ -846,6 +934,7 @@ export class Scene {
     entry.overlay?.destroy();
     this.viewer.entities.remove(entry.model); for (const entity of entry.graphics) this.viewer.entities.remove(entity);
     this.platforms.delete(id);
+    this.control?.remove(id);
     this.resetRegistration(entry);
     this.targets?.remove(id);
     // Stop/end-of-file removes all entities. A subsequent playback session
@@ -950,6 +1039,8 @@ export class Scene {
     this.viewer.canvas.removeEventListener("wheel", this.sensorWheel);
     this.removeCameraListener(); this.removeSelectionListener(); this.removeTerrainListener(); this.removePrimitiveListener();
     this.modelChecks.clear();
+    this.unmountVmti?.();
+    this.control?.clear();
     this.targets?.destroy();
     this.legend?.destroy();
     for (const entry of this.platforms.values()) {

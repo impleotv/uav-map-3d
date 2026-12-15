@@ -38,13 +38,13 @@ export function geographicTargets(branch:GeoPresentationBranch) {
   if (!branch.validity.targets || branch.targetSource==="unavailable" || !Array.isArray(branch.targets)) return result;
   const seen=new Set<string>();
   for (const t of branch.targets) {
-    if (!t || typeof t.id!=="string" || !t.id.trim() || seen.has(t.id)) continue;
+    if (!t || typeof t.id!=="string" || !t.id.trim() || seen.has(JSON.stringify([t.sourceKey,t.id]))) continue;
     const center=validCoordinate(t.center)?t.center:undefined;
     const boundary=perimeter(t.boundary);
     const box=Array.isArray(t.rectangle)?quad(t.rectangle):undefined;
     const anchor=center ?? (boundary ?? box)?.reduce((top,p)=>p[0]>top[0]?p:top);
     if (!anchor) continue;
-    seen.add(t.id);
+    seen.add(JSON.stringify([t.sourceKey,t.id]));
     result.push({t,center,boundary,box,anchor});
   }
   return result;
@@ -52,7 +52,7 @@ export function geographicTargets(branch:GeoPresentationBranch) {
 
 export function targetPaint(t:GeoPresentationTarget, branch:GeoRegistrationBranch, legacy:boolean,
     style:VmtiStyle=defaultVmtiStyle) {
-  const source=legacy ? t.color ?? t.style?.color ?? branch.color : branch.color;
+  const source=legacy || t.sourceKey ? t.color ?? t.style?.color ?? branch.color : branch.color;
   const color=typeof source==="string" && Color.fromCssColorString(source) ? source : style.reportedColor;
   const weight=style===defaultVmtiStyle && Number.isFinite(t.style?.weight) && t.style.weight!>0 ?
     Math.min(10,t.style.weight!) : style.width;
@@ -62,6 +62,7 @@ export function targetPaint(t:GeoPresentationTarget, branch:GeoRegistrationBranc
 function selection(platformId:string,branch:GeoPresentationBranch,t:GeoPresentationTarget,
   center?:GeoCoordinate,boundary?:GeoCoordinate[]):VmtiSelectionDetail {
   const d:VmtiSelectionDetail={platformId,branchId:branch.id,branchLabel:branch.label,targetId:t.id,provenance:t.provenance};
+  if (t.sourceKey) Object.assign(d,{sourceKey:t.sourceKey,sourceLabel:t.sourceLabel,prefix:t.prefix});
   if (center) [d.latitude,d.longitude]=center;
   if (boundary) d.boundary=boundary;
   if (t.label) d.label=t.label;
@@ -75,7 +76,7 @@ function selection(platformId:string,branch:GeoPresentationBranch,t:GeoPresentat
 }
 
 function caption(d:VmtiSelectionDetail, options:GeoVmtiOptions) {
-  const parts=[d.targetId];
+  const parts=[(d.prefix ?? '')+d.targetId];
   if (d.label && d.label!==d.targetId) parts.push(d.label);
   if (options.classification && d.classification && !parts.includes(d.classification)) parts.push(d.classification);
   if (options.confidence && d.confidence!=null) parts.push("Conf. "+d.confidence);
@@ -83,7 +84,7 @@ function caption(d:VmtiSelectionDetail, options:GeoVmtiOptions) {
 }
 
 function tooltip(d:VmtiSelectionDetail, box:boolean) {
-  const lines=["Target "+caption(d,{}),d.platformId+" · "+d.branchLabel];
+  const lines=["Target "+caption(d,{}),d.platformId+" · "+(d.sourceLabel ?? d.branchLabel)];
   if (d.classification) lines.push("Class  "+d.classification);
   if (d.classificationConfidence!=null) lines.push("Class confidence  "+d.classificationConfidence);
   if (d.confidence!=null) lines.push("Detection confidence  "+d.confidence);
@@ -131,7 +132,7 @@ export class GeoVmtiLayer {
         const hit={detail,tooltip:show.tooltips===false ? undefined : tooltip(detail,!!box)};
         const before=keep.size;
         const part=(kind:string)=>{
-          const key=JSON.stringify([model.platformId,branch.id,t.id,kind]);
+          const key=JSON.stringify([model.platformId,branch.id,t.sourceKey,t.id,kind]);
           keep.add(key);
           let item=this.items.get(key);
           if (!item) {
