@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.9.0](https://github.com/impleotv/uav-map-3d/compare/v0.8.1...v0.9.0) (2026-12-15)
+
+### Features
+
+* **vmti:** synchronize geographic and projected detector sources per platform ([780f157](https://github.com/impleotv/uav-map-3d/commit/780f1571b52d9718f8e0ae3a96310bbd398b4fea))
+
 ## [0.8.1](https://github.com/impleotv/uav-map-3d/compare/v0.8.0...v0.8.1) (2026-12-13)
 
 ### Features
