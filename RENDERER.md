@@ -639,6 +639,8 @@ After adding a platform, call `scene.configureVideoOverlay(id, {enabled:true,
 opacity:0.8,corners})`. Supply four complete reported positions in image order
 (upper left, upper right, lower right, lower left). Omit the corners to use the
 current platform's reported corners. Refresh the configuration when they change.
+Set `edgeFeather` to a fraction of each image dimension to fade opacity inward
+from the edges. It defaults to 0. For a 2% fade, pass `0.02`.
 
 `SceneOptions.onVideoDemand` receives the platform ID, visibility and suggested
 pixel dimensions. Width tiers run from 160 to 960 pixels. Stop delivery at zero

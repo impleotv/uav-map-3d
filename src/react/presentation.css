@@ -15,6 +15,27 @@
 .uav3d-editor input:not([type=checkbox]), .uav3d-editor select {box-sizing:border-box; width:100%; color:inherit; background:var(--uav3d-input-background,#182734); border:1px solid var(--uav3d-border-color,#496176); border-radius:5px; padding:8px; min-width:0;}
 .uav3d-editor input[hidden] {display:none;}
 .uav3d-editor .uav3d-check {flex-direction:row; align-items:center; grid-column:1/-1;}
+.uav3d-map-editor [data-layer-hint] {
+  position:relative;
+  color:var(--uav3d-muted-color,#a8bdce);
+  cursor:help;
+}
+.uav3d-map-editor [data-layer-hint] input:disabled {pointer-events:none;}
+.uav3d-map-editor [data-layer-hint]:is(:hover,:focus-visible)::after {
+  content:attr(data-layer-hint);
+  position:absolute;
+  z-index:2;
+  bottom:calc(100% + 5px);
+  left:0;
+  right:0;
+  padding:7px 10px;
+  border:1px solid var(--uav3d-border-color,#496176);
+  border-radius:5px;
+  background:var(--uav3d-input-background,#182734);
+  color:var(--uav3d-text-color,#e8eef5);
+  font:12px/1.4 system-ui,sans-serif;
+  pointer-events:none;
+}
 .uav3d-model-field {display:flex; align-items:flex-end; gap:8px; grid-column:1/-1; min-width:0;}
 .uav3d-model-field>label {flex:1; min-width:0;}
 .uav3d-model-alignment {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; grid-column:1/-1;}

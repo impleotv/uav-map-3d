@@ -64,7 +64,7 @@ export type MapConfig = {
   offline?: boolean;
 };
 export type CameraMode = "orbit" | "follow" | "sensor";
-export type VideoOverlayOptions = { enabled: boolean; opacity?: number; corners?: GroundPosition[] };
+export type VideoOverlayOptions = { enabled: boolean; opacity?: number; edgeFeather?: number; corners?: GroundPosition[] };
 export type VideoOverlayFrame = {
   image: ImageBitmap | HTMLCanvasElement | HTMLVideoElement | OffscreenCanvas;
   corners: GroundPosition[];

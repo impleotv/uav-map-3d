@@ -50,6 +50,8 @@ export type PresentationEditorProps = {
   onPreviewReady?: ModelPreviewProps["onReady"];
   /** Replace the built-in appearance panels with controls supplied by the host. */
   renderAppearanceTab?: (tab:"target" | "vmti" | "frustum") => ReactNode;
+  /** Host-supplied panels with unique keys, appended to the built-in tabs. */
+  extraTabs?: {key:string;label:string;content:ReactNode}[];
   /** Supply both props to include map content settings in the editor. */
   mapConfig?: MapConfig;
   onMapConfigChange?: (value:MapConfig) => void;
@@ -68,6 +70,9 @@ export type PresentationPanelProps = {
   error?: string;
   saveDisabled?: boolean;
   resetDisabled?: boolean;
+  saveIcon?: ReactNode;
+  closeIcon?: ReactNode;
+  closeLabel?: string;
   onSave: ()=>void;
   onReset?: ()=>void;
   onClose: ()=>void;

@@ -114,6 +114,22 @@ test("shared editors retain tab drafts, validate hidden fields and own preview l
     assert.equal(button("Georegistration"),undefined);
     assert.equal(button("Model").getAttribute("aria-selected"),"true");
 
+    const extraTabs=[{key:"video",label:"Video",content:"Host video controls"}];
+    await render(React.createElement(PresentationEditor,{value,onChange(){},extraTabs,showPreview:false}));
+    await click(button("Video"));
+    assert.equal(document.querySelector('[role="tabpanel"]:not([hidden])').textContent,"Host video controls");
+    await render(React.createElement(PresentationEditor,{value,onChange(){},showPreview:false}));
+    assert.equal(button("Model").getAttribute("aria-selected"),"true");
+
+    let closed=false;
+    await render(React.createElement(PresentationPanel,{choices:[{key:"a",label:"A"}],selectedKey:"a",onSelect(){},onSave(){},
+      onClose:()=>{closed=true;},saveIcon:React.createElement("span",{"data-save-icon":true}),
+      closeIcon:React.createElement("span",{"data-close-icon":true}),closeLabel:"Cancel"}));
+    assert.ok(button("Save").querySelector("[data-save-icon]"));
+    assert.ok(button("Cancel").querySelector("[data-close-icon]"));
+    await click(button("Cancel"));
+    assert.equal(closed,true);
+
     let config={imageryMode:"bing",ion:{accessToken:"token",bingAerial:true,worldTerrain:true}},saved;
     const map=()=>React.createElement(SceneConfigEditor,{value:config,onChange:next=>{config=next;root.render(map());},assets:[{id:"terrain",kind:"terrain",name:"Local terrain"}],onSave:()=>{saved=config;},onCancel(){},onRegisterFolder:async()=>{throw new Error("Folder unavailable");}});
     await render(map());
@@ -122,8 +138,13 @@ test("shared editors retain tab drafts, validate hidden fields and own preview l
     await click(button("Confirm removal"));
     assert.equal(config.ion.accessToken,"");assert.equal(config.imageryMode,"satellite");assert.equal(saved,undefined);
     assert.equal(document.querySelector('option[value="bing"]'),null);
+    const terrainToggle=[...document.querySelectorAll("label")].find(node=>node.textContent==="Cesium World Terrain");
+    assert.equal(terrainToggle.querySelector("input").disabled,true);
+    assert.equal(terrainToggle.tabIndex,0);
+    assert.match(terrainToggle.getAttribute("aria-description"),/access token/);
     await input(document.querySelector('input[type="password"]'),"replacement-token");
     assert.ok(document.querySelector('option[value="bing"]'));
+    assert.equal(terrainToggle.querySelector("input").disabled,false);
     config={...config,imageryMode:"bing",ion:{...config.ion,bingAerial:true}};await render(map());
     await input(document.querySelector('input[type="password"]'),"   ");
     assert.equal(config.imageryMode,"satellite");assert.equal(config.ion.bingAerial,false);

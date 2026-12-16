@@ -195,11 +195,13 @@ export class Scene {
     if(!entry || this.destroyed) return;
     const opacity=options.opacity??1;
     if(!Number.isFinite(opacity)||opacity<0||opacity>1) throw new RangeError("Video opacity must be between 0 and 1");
+    const edgeFeather=options.edgeFeather??0;
+    if(!Number.isFinite(edgeFeather)||edgeFeather<0||edgeFeather>0.5) throw new RangeError("Video edge feather must be between 0 and 0.5");
     const active=!!entry.video?.active;
     if(!options.enabled) this.releaseVideo(entry);
     else {
       const layer=entry.video??=this.viewer.scene.primitives.add(new VideoLayer(this.viewer,id,this.options));
-      layer.configure(entry.config.visible!==false && !entry.data.stale,opacity,options.corners??entry.data.frameCorners);
+      layer.configure(entry.config.visible!==false && !entry.data.stale,opacity,options.corners??entry.data.frameCorners,edgeFeather);
     }
     if(active!==!!entry.video?.active) this.render(entry);
   }

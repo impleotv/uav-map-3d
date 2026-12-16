@@ -41,8 +41,15 @@ export function MapEditor({value,onChange,busy=false,error=""}) {
         <TokenRemoval disabled={busy||!value.ion?.accessToken} onRemove={()=>updateIon({accessToken:"",worldTerrain:false,osmBuildings:false,bingAerial:false,googlePhotorealistic:false})}/>
         <input id={tokenId} type="password" autoComplete="off" spellCheck={false} disabled={!!value.offline} value={value.ion?.accessToken??""} onChange={e=>updateIon({accessToken:e.target.value})} placeholder="Paste your token" aria-invalid={!!mapConfigError(value)}/>
       </div>
-      {[["worldTerrain","Cesium World Terrain",!!value.terrainUrl],["osmBuildings","Cesium OSM Buildings",false],["bingAerial","Bing Maps Aerial imagery",!!value.imageryUrl],["googlePhotorealistic","Google Photorealistic 3D Tiles",false]].map(([key,label,overridden])=>
-        <label className="uav3d-check" key={key}><input type="checkbox" checked={!!value.ion?.[key]} disabled={!!value.offline||overridden} onChange={e=>updateIon({[key]:e.target.checked})}/>{label}{overridden&&" (custom URL takes precedence)"}</label>)}
+      {[["worldTerrain","Cesium World Terrain",!!value.terrainUrl],["osmBuildings","Cesium OSM Buildings",false],["bingAerial","Bing Maps Aerial imagery",!!value.imageryUrl],["googlePhotorealistic","Google Photorealistic 3D Tiles",false]].map(([key,label,overridden])=>{
+        const reason=value.offline?"Turn off Offline mode to use online layers."
+          :overridden?"Clear the custom source to use this layer."
+          :!value.ion?.accessToken?.trim()?"Enter a Cesium ion access token to enable this layer.":undefined;
+        return <label className="uav3d-check" key={key} tabIndex={reason?0:undefined} data-layer-hint={reason} aria-description={reason}>
+          <input type="checkbox" checked={!!value.ion?.[key]} disabled={!!reason} onChange={e=>updateIon({[key]:e.target.checked})}/>
+          {label}{overridden&&" (custom URL takes precedence)"}
+        </label>;
+      })}
       {value.offline&&<p className="uav3d-map-help">Online layers are disabled in offline mode.</p>}
       {value.ion?.googlePhotorealistic&&<p className="uav3d-map-help">Google replaces the visible globe and OSM buildings when loaded. Turn it off to restore your map. Enable Google Photorealistic 3D Tiles in your Cesium ion account and allow access for this token.</p>}
     </fieldset>

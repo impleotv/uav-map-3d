@@ -145,6 +145,11 @@ expanded). Reset frustum appearance changes only the current controlled draft.
 Validation covers every tab, including hidden fields. The host must disable
 Save when `presentationError(draft)` is nonempty.
 
+Use `extraTabs` to append host panels to the same tab row. Each panel supplies
+a unique `key`, a `label`, and React `content`.
+`PresentationPanel` accepts `saveIcon`, `closeIcon`, and `closeLabel` to match
+the host application's form actions.
+
 Pass `renderAppearanceTab(tab)` to supply host controls for `"target"`, `"vmti"`,
 and `"frustum"`. The editor owns tab navigation and validates the controlled draft.
 

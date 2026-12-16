@@ -2,8 +2,23 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {Cartesian3,Cartographic} from "cesium";
 import {videoProjection,videoMesh,videoIndices,projectedSize,VideoDemand,cells} from "../dist/videoGeometry.mjs";
+import {VideoLayer} from "../dist/VideoLayer.mjs";
 
 const quad=[[10,179.99],[10,-179.99],[9.99,-179.97],[9.99,179.97]].map(([latitude,longitude])=>({latitude,longitude}));
+test("changing edge feather redraws without requiring a new video frame",()=>{
+  let redraws=0;
+  const viewer={scene:{requestRender:()=>redraws++,postRender:{addEventListener:()=>()=>{}}}};
+  const layer=new VideoLayer(viewer,"aircraft",{});
+  layer.configure(true,1,quad);
+  redraws=0;
+  layer.configure(true,1,quad,0.2);
+  assert.equal(redraws,1);
+  assert.equal(layer.edgeFeather,0.2);
+  layer.configure(true,0.5,quad);
+  assert.equal(layer.edgeFeather,0.2);
+  layer.configure(true,0.5,quad,0);
+  assert.equal(layer.edgeFeather,0);
+});
 test("reported corners wrap the date line and preserve image order and projective weights",()=>{
   const projection=videoProjection(quad);
   const data=new Float32Array((cells+1)**2*6);

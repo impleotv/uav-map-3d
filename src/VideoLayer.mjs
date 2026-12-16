@@ -19,9 +19,16 @@ const vertexShaderSource=`
 const fragmentShaderSource=`
   uniform sampler2D frameTexture;
   uniform float opacity;
+  uniform float edgeFeather;
   in vec3 uvq;
   void main() {
-    out_FragColor = vec4(texture(frameTexture, uvq.xy / uvq.z).rgb, opacity);
+    vec2 uv = uvq.xy / uvq.z;
+    float alpha = opacity;
+    if (edgeFeather > 0.0) {
+      vec2 distanceToEdge = min(uv, 1.0 - uv);
+      alpha *= smoothstep(0.0, edgeFeather, min(distanceToEdge.x, distanceToEdge.y));
+    }
+    out_FragColor = vec4(texture(frameTexture, uv).rgb, alpha);
     czm_writeLogDepth();
   }`;
 
@@ -35,6 +42,7 @@ export class VideoLayer {
   aspect=16/9;
   enabled=false;
   opacity=1;
+  edgeFeather=0;
   dirty=true;
   nextCheck=0;
   projection=null;
@@ -58,7 +66,11 @@ export class VideoLayer {
 
   get active(){return this.enabled && this.opacity>0 && !!this.texture && !!this.projection;}
 
-  configure(enabled,opacity,corners) {
+  configure(enabled,opacity,corners,edgeFeather=this.edgeFeather) {
+    if(this.edgeFeather!==edgeFeather) {
+      this.edgeFeather=edgeFeather;
+      this.viewer.scene.requestRender();
+    }
     if(this.enabled!==enabled || this.opacity!==opacity || !same(corners,this.expected)) {
       this.expected=corners;
       this.enabled=enabled;
@@ -159,7 +171,7 @@ export class VideoLayer {
       owner:this,vertexArray,pass:Pass.TRANSLUCENT,
       shaderProgram:ShaderProgram.fromCache({context,vertexShaderSource,fragmentShaderSource,attributeLocations:{position:0,imageCoord:1}}),
       renderState:RenderState.fromCache({depthTest:{enabled:true},depthMask:false,blending:BlendingState.ALPHA_BLEND}),
-      uniformMap:{frameTexture:()=>this.texture,opacity:()=>this.opacity}
+      uniformMap:{frameTexture:()=>this.texture,opacity:()=>this.opacity,edgeFeather:()=>this.edgeFeather}
     });
   }
 
