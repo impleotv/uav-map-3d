@@ -442,6 +442,6 @@ decoded packets, normalized target frames and synchronization with Leaflet.
 
 ## Video projection
 
-Open [the video sample](sample/video.html) at `/video.html` with `npm run sample`.
+Open [the video sample](https://github.com/impleotv/uav-map-3d/blob/v0.10.0/sample/video.html) at `/video.html` with `npm run sample`.
 It draws a moving numbered grid from a canvas. Zoom to see the requested image
 size change. See [Video overlay](RENDERER.md#video-overlay) for provider integration.

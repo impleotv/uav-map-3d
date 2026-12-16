@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.10.0](https://github.com/impleotv/uav-map-3d/compare/v0.9.1...v0.10.0) (2026-12-16)
+
+### Features
+
+* **video:** project matched frames over reported footprints and signal adaptive image demand ([fb73ceb](https://github.com/impleotv/uav-map-3d/commit/fb73ceb1c64045d2bacfe23c1e6ed2b4f223814d))
+
 ## [0.9.1](https://github.com/impleotv/uav-map-3d/compare/v0.9.0...v0.9.1) (2026-12-15)
 
 ### Bug Fixes
