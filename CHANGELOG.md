@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.11.0](https://github.com/impleotv/uav-map-3d/compare/v0.10.0...v0.11.0) (2026-12-16)
+
+### Features
+
+* share video edge feather and presentation controls ([1edb334](https://github.com/impleotv/uav-map-3d/commit/1edb3345effd27925b26c4f66f4b79b364e1d899))
+
 ## [0.10.0](https://github.com/impleotv/uav-map-3d/compare/v0.9.1...v0.10.0) (2026-12-16)
 
 ### Features
