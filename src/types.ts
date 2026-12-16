@@ -64,7 +64,19 @@ export type MapConfig = {
   offline?: boolean;
 };
 export type CameraMode = "orbit" | "follow" | "sensor";
+export type VideoOverlayOptions = { enabled: boolean; opacity?: number; corners?: GroundPosition[] };
+export type VideoOverlayFrame = {
+  image: ImageBitmap | HTMLCanvasElement | HTMLVideoElement | OffscreenCanvas;
+  corners: GroundPosition[];
+  frameId: string;
+  timestamp: string | null;
+  aspectRatio?: number;
+};
+export type VideoDemandDetail = { platformId:string; visible:boolean; width:number; height:number };
+export type VideoStatusDetail = { platformId:string; status:"waiting"|"playing"|"invalid" };
 export type SceneOptions = {
+  onVideoDemand?: (detail:VideoDemandDetail) => void;
+  onVideoStatus?: (detail:VideoStatusDetail) => void;
   assetBaseUrl: string;
   cesiumBaseUrl: string;
   onCorrespondenceSelect?: (detail: import("./geoPresentation.js").CorrespondenceSelectionDetail) => void;

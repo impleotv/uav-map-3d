@@ -243,6 +243,7 @@ export class GroundOverlay {
   get vmti() { return this.comparison ? this.comparison.vmti : this.singleVmti; }
   descriptors: GeoRegistrationDescriptor[] = [];
   private effectiveBranches?: GeoPresentationBranch[];
+  videoActive=false;
   private effectiveLayers?: EffectiveGeoPresentationModel["layers"];
   private targetStyle?: VmtiStyle;
   private stale=false;
@@ -322,7 +323,8 @@ export class GroundOverlay {
         layer = new BranchLayer(this.viewer,this.id+":graphic:geo-"+key);
         this.layers.set(key,layer);
       }
-      return layer.sync(native,origin,visible,platform,fallbackColor(branch),model,branch,style,connections);
+      return layer.sync(native,origin,visible,platform,fallbackColor(branch),model,branch,
+        this.videoActive && !config ? {...style,footprints:false} : style,connections);
     };
     if (config) {
       const ids=model.branches.filter(b=>b.id!=="original").map(b=>b.id).sort();

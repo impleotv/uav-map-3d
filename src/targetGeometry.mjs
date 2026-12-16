@@ -27,7 +27,7 @@ export function footprintProjection(corners) {
   const ax=b.x-a.x+g*b.x,bx=d.x-a.x+h*d.x;
   const ay=b.y-a.y+g*b.y,by=d.y-a.y+h*d.y;
   const xy=(u,v)=>new Cartesian3((ax*u+bx*v+a.x)/(g*u+h*v+1),(ay*u+by*v+a.y)/(g*u+h*v+1),0);
-  return {xy,toLocal:p=>Matrix4.multiplyByPoint(local,p,new Cartesian3()),toWorld:p=>Matrix4.multiplyByPoint(world,p,new Cartesian3())};
+  return {xy,world,weight:(u,v)=>1/(g*u+h*v+1),toLocal:p=>Matrix4.multiplyByPoint(local,p,new Cartesian3()),toWorld:p=>Matrix4.multiplyByPoint(world,p,new Cartesian3())};
 }
 
 const world=p=>Cartesian3.fromDegrees(p.longitude,p.latitude,0);

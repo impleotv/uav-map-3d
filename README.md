@@ -439,3 +439,9 @@ Use `scene.setVmtiSourceTheme('light')` or `scene.setVmtiSourceTheme('dark')` to
 
 See [VMTI source integration](INTEGRATION.md#vmti-source-integration) for
 decoded packets, normalized target frames and synchronization with Leaflet.
+
+## Video projection
+
+Open [the video sample](sample/video.html) at `/video.html` with `npm run sample`.
+It draws a moving numbered grid from a canvas. Zoom to see the requested image
+size change. See [Video overlay](RENDERER.md#video-overlay) for provider integration.

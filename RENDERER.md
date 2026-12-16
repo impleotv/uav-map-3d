@@ -631,3 +631,28 @@ the terrain surface contract.
 
 Use `fitAll()` to frame visible overlays. Changing snapshots or styles does not
 request camera movement.
+
+## Video overlay
+
+Open `/video.html` with `npm run sample` to inspect a rotating perspective grid.
+After adding a platform, call `scene.configureVideoOverlay(id, {enabled:true,
+opacity:0.8,corners})`. Supply four complete reported positions in image order
+(upper left, upper right, lower right, lower left). Omit the corners to use the
+current platform's reported corners. Refresh the configuration when they change.
+
+`SceneOptions.onVideoDemand` receives the platform ID, visibility and suggested
+pixel dimensions. Width tiers run from 160 to 960 pixels. Stop delivery at zero
+width. The host owns the decoder, timing, and matching of images to corners.
+Call `scene.updateVideoFrame(id, {image, frameId, timestamp, corners})` once per
+matched frame. The image can be a canvas, an unflipped ImageBitmap or a ready
+video element. The upload is synchronous. A host may close its bitmap after
+the call. The optional `aspectRatio` overrides the image's width/height ratio
+for demand estimation. `onVideoStatus` reports playing, waiting or invalid.
+
+The image defines a projective mapping in a local tangent plane. It drapes over
+loaded terrain using a 16 × 16 mesh. Relief inside the footprint is approximate.
+The layer does not project onto buildings or photorealistic 3D Tiles. Video
+replaces the normal ground fill, using its matched corners for the outline and
+rays. Camera smoothing is unchanged. Use `clearVideoFrame(id)` to discard stale
+imagery, or configure with `{enabled:false}` to release the layer completely.
+Removing the platform or replacing its generation also releases the layer.

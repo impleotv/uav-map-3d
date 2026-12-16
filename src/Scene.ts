@@ -29,6 +29,8 @@ import { sensorZoom, sensorLens, smoothSensorCamera } from "./sensorCamera.mjs";
 import { smoothPlatformPose } from "./platformMotion.mjs";
 import { smoothGroundGeometry, equalGroundGeometry } from "./groundMotion.mjs";
 import { readGeoidGrid } from "./geoid.mjs";
+import { VideoLayer } from "./VideoLayer.mjs";
+import type { VideoOverlayOptions, VideoOverlayFrame } from "./types.js";
 import { TargetLayer } from "./TargetLayer.mjs";
 import { normalizeTargetStyle, targetCrosshairImage } from "./targetStyle.mjs";
 import { normalizeVmtiStyle } from "./vmtiStyle.mjs";
@@ -36,7 +38,7 @@ import type { VmtiFrameReport, Platform, ModelConfig, SceneOptions, MapConfig, C
 
 type PlatformPose = {position: Cartesian3; orientation?: Quaternion};
 type GroundGeometry = {center?: Cartesian3; corners: (Cartesian3 | undefined)[]};
-type Entry = { history?:HistoryLayer; decoded?:DecodedPlatform; measurementKey?:string; registrationKey?: string; branchKey?: string; overlay?: GroundOverlay; data: Platform; config: Omit<ModelConfig, "vmtiStyle"> & {vmtiStyle?: VmtiStyle}; model: Entity; graphics: Entity[]; lines: Cartesian3[][]; rays?: Cartesian3[][]; pose?: PlatformPose; targetOrientation?: Quaternion; ground?: GroundGeometry; targetGround?: GroundGeometry; projectGround?: (point: Cartesian3) => Cartesian3; footprint?: Cartesian3[]; targetPoint?: Cartesian3; sensor?: { direction: Cartesian3; up: Cartesian3; right: Cartesian3 }; position?: Cartesian3; sensorPosition?: Cartesian3 };
+type Entry = { video?:VideoLayer; history?:HistoryLayer; decoded?:DecodedPlatform; measurementKey?:string; registrationKey?: string; branchKey?: string; overlay?: GroundOverlay; data: Platform; config: Omit<ModelConfig, "vmtiStyle"> & {vmtiStyle?: VmtiStyle}; model: Entity; graphics: Entity[]; lines: Cartesian3[][]; rays?: Cartesian3[][]; pose?: PlatformPose; targetOrientation?: Quaternion; ground?: GroundGeometry; targetGround?: GroundGeometry; projectGround?: (point: Cartesian3) => Cartesian3; footprint?: Cartesian3[]; targetPoint?: Cartesian3; sensor?: { direction: Cartesian3; up: Cartesian3; right: Cartesian3 }; position?: Cartesian3; sensorPosition?: Cartesian3 };
 const defaults = presentationDefaults as Entry["config"];
 const radians = CesiumMath.toRadians;
 
@@ -153,6 +155,7 @@ export class Scene {
       if (count === 0) {
         this.targets?.invalidateSurface();
         for (const entry of this.platforms.values()) {
+          entry.video?.refreshSurface();
           this.syncHistory(entry,true);
           this.render(entry);
         }
@@ -184,6 +187,54 @@ export class Scene {
         this.fitAll();
       }
     }).catch(error => this.error(`${error.message}; MSL positions cannot be displayed accurately.`));
+  }
+
+  /** A provider supplies complete reported image corners, independently of estimated sensor rays. */
+  configureVideoOverlay(id:string, options:VideoOverlayOptions) {
+    const entry=this.platforms.get(id);
+    if(!entry || this.destroyed) return;
+    const opacity=options.opacity??1;
+    if(!Number.isFinite(opacity)||opacity<0||opacity>1) throw new RangeError("Video opacity must be between 0 and 1");
+    const active=!!entry.video?.active;
+    if(!options.enabled) this.releaseVideo(entry);
+    else {
+      const layer=entry.video??=this.viewer.scene.primitives.add(new VideoLayer(this.viewer,id,this.options));
+      layer.configure(entry.config.visible!==false && !entry.data.stale,opacity,options.corners??entry.data.frameCorners);
+    }
+    if(active!==!!entry.video?.active) this.render(entry);
+  }
+
+  /** The image is borrowed only for the duration of the upload. */
+  updateVideoFrame(id:string,frame:VideoOverlayFrame) {
+    const entry=this.platforms.get(id);
+    if(!entry?.video || this.destroyed) return false;
+    const layer=entry.video, active=layer.active, previous=layer.surface;
+    const accepted=layer.setFrame(frame);
+    if(active!==layer.active) this.render(entry);
+    else if(accepted && layer.surface!==previous) this.applyVideoCorners(entry);
+    return accepted;
+  }
+
+  clearVideoFrame(id:string) {
+    const entry=this.platforms.get(id);
+    if(!entry?.video || this.destroyed || !entry.video.texture) return;
+    entry.video.clear();
+    this.render(entry);
+  }
+
+  private releaseVideo(entry:Entry) {
+    if(!entry.video) return;
+    this.viewer.scene.primitives.remove(entry.video);
+    entry.video=undefined;
+  }
+
+  private applyVideoCorners(entry:Entry) {
+    const corners=entry.video?.surface?.corners;
+    if(!corners || !entry.video?.active) return;
+    if(entry.ground) entry.ground={...entry.ground,corners};
+    const offset=entry.overlay || !entry.ground?.center ? 0 : 1;
+    if(entry.rays?.length===4+offset)
+      corners.forEach((p:Cartesian3,i:number)=>{entry.rays![i+offset][1]=p;});
   }
 
   private error(message: string) { if (!this.destroyed) this.options.onError?.(message); }
@@ -391,6 +442,7 @@ export class Scene {
   private syncOverlay(entry: Entry) {
     const overlay = entry.overlay;
     if (!overlay) return;
+    overlay.videoActive=!!entry.video?.active;
     overlay.sync(entry.ground,entry.pose?.position,entry.config.visible !== false,entry.data,
       entry.config.frustum?.groundOutline?.color ?? this.frustumStyle.groundOutline.color,
       this.targets?.visible!==false && entry.config.showVmtiTargets!==false,entry.config.vmtiStyle,this.control?.get(entry.data.id));
@@ -500,6 +552,7 @@ export class Scene {
   private putPlatform(data:Platform,decoded?:DecodedPlatform,snapshot?:GeoPresentationModel) {
     let entry = this.platforms.get(data.id);
     if(entry && (entry.data.generation!==data.generation || entry.data.sourceId!==data.sourceId)) {
+      this.releaseVideo(entry);
       entry.history?.destroy();
       entry.history=undefined;
       entry.overlay?.destroy();
@@ -577,6 +630,11 @@ export class Scene {
     entry.lines = []; entry.rays = []; entry.footprint = undefined; entry.sensor = undefined; entry.sensorPosition = undefined;
     entry.targetGround = undefined;
     const {data,config,model} = entry;
+    if(entry.video) {
+      const video=entry.video;
+      video.configure(config.visible!==false && !data.stale,video.opacity,video.expected);
+      video.outline(config.frustum?.groundOutline??this.frustumStyle.groundOutline);
+    }
     const position = this.worldPosition(data.position ?? (config.preset === "camera" && data.validity?.position!=="invalid" ? config.fixedPosition ?? null : null));
     entry.position = position;
     model.show = config.visible !== false && !!position;
@@ -664,11 +722,12 @@ export class Scene {
     entry.targetGround = {center:ground.center,corners:ground.corners};
     entry.projectGround = project;
     entry.ground = smoothGroundGeometry(entry.ground,entry.targetGround,0,project);
+    this.applyVideoCorners(entry);
     const displayedGround=entry.ground!;
     if(!entry.overlay && displayedGround.center)addLine([displayPosition,displayedGround.center]);
     if (entry.overlay?.nativeRays!==false) for(const corner of displayedGround.corners)if(corner)addLine([displayPosition,corner]);
-    if (!entry.overlay) for(const segment of groundOutlineSegments(displayedGround.corners))addLine(segment,true);
-    if(!entry.overlay && displayedGround.corners.length===4&&displayedGround.corners.every(Boolean)) {
+    if (!entry.overlay && !entry.video?.active) for(const segment of groundOutlineSegments(displayedGround.corners))addLine(segment,true);
+    if(!entry.overlay && !entry.video?.active && displayedGround.corners.length===4&&displayedGround.corners.every(Boolean)) {
       const points=displayedGround.corners as Cartesian3[];
       entry.footprint=points;
       let footprint=this.viewer.entities.getById(`${data.id}:graphic:footprint`);
@@ -809,6 +868,7 @@ export class Scene {
       let groundChanged = false;
       if (entry.targetGround && entry.projectGround) {
         const ground = smoothGroundGeometry(entry.ground,entry.targetGround,elapsed,entry.projectGround);
+        if(entry.video?.active) ground.corners=entry.video.surface!.corners;
         groundChanged = !equalGroundGeometry(entry.ground,ground);
         if (groundChanged) {
           entry.ground = ground;
@@ -820,8 +880,8 @@ export class Scene {
             entry.lines.push(ray); entry.rays.push(ray);
           }
           if (entry.overlay && !entry.overlay.snapshot) this.syncOverlay(entry);
-          if (!entry.overlay) entry.lines.push(...groundOutlineSegments(ground.corners));
-          if (!entry.overlay && ground.corners.length===4 && ground.corners.every(Boolean)) {
+          if (!entry.overlay && !entry.video?.active) entry.lines.push(...groundOutlineSegments(ground.corners));
+          if (!entry.overlay && !entry.video?.active && ground.corners.length===4 && ground.corners.every(Boolean)) {
             const points=ground.corners as Cartesian3[];
             entry.footprint=points;
           }
@@ -920,6 +980,9 @@ export class Scene {
     for (const entry of this.platforms.values()) entry.model.show = entry.config.visible !== false && !!entry.position;
     const points = [...(this.targets?.framingPoints() ?? [])];
     for (const entry of this.platforms.values()) {
+      if (entry.video?.enabled && entry.video.expected?.every(Boolean)) {
+        for(const p of entry.video.expected) points.push(Cartesian3.fromDegrees(p.longitude,p.latitude));
+      }
       if (entry.overlay) points.push(...entry.overlay.framingPoints);
       if (entry.history) for(const point of entry.history.framingPoints) points.push(point);
     }
@@ -934,6 +997,7 @@ export class Scene {
   removePlatform(id: string) {
     const entry = this.platforms.get(id); if (!entry) return;
     if (id === this.selected) { this.setCameraMode("orbit"); this.select(null); }
+    this.releaseVideo(entry);
     entry.history?.destroy();
     entry.overlay?.destroy();
     this.viewer.entities.remove(entry.model); for (const entity of entry.graphics) this.viewer.entities.remove(entity);
@@ -956,7 +1020,8 @@ export class Scene {
     const refresh = () => {
       this.targets?.invalidateSurface();
       for (const entry of this.platforms.values()) {
-        this.syncHistory(entry,true);
+        entry.video?.refreshSurface();
+          this.syncHistory(entry,true);
         this.render(entry);
       }
       this.viewer.scene.requestRender();
