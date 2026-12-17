@@ -111,26 +111,28 @@ export class TargetLayer {
   }
   invalidateSurface(){this.surfaceRevision++;}
   /** @param {{platformId:string,sourceKey:string,sourceLabel:string,prefix:string,color?:string}} [report] */
-  upsert(id,source,generation,frame,corners,project,shared=false,style=defaultVmtiStyle,showIds=false,report=undefined) {
+  upsert(id,source,generation,frame,corners,project,shared=false,style=defaultVmtiStyle,showIds=false,report=undefined,projection=undefined) {
     const platformId=id;
     if(report)id=JSON.stringify([id,report.sourceKey]);
     if(!frame?.targets.length){this.removeFrame(id);return;}
     let state=this.frames.get(id);
     const next={corners:corners||[]};
     if(state?.generation!==generation){this.removeFrame(id);state=null;}
-    const changed=!state||state.frame!==frame||!equalGroundGeometry(state.targetGround,next)||
+    const changed=!state||state.projection!==projection||state.frame!==frame||!equalGroundGeometry(state.targetGround,next)||
       state.revision!==this.surfaceRevision||state.source!==source||state.showIds!==showIds||
       state.report?.color!==report?.color||state.report?.prefix!==report?.prefix||state.report?.sourceLabel!==report?.sourceLabel||
       (state.style!==style&&styleKeys.some(key=>state.style[key]!==style[key]));
     if(!state)state={generation,ground:undefined};
     Object.assign(state,{platformId,report,frame,source,project,shared,targetGround:next,revision:this.surfaceRevision,style,showIds});
-    state.ground=smoothGroundGeometry(state.ground,next,0,project);
+    state.projection=projection;
+    state.ground=projection?next:smoothGroundGeometry(state.ground,next,0,project);
     this.frames.set(id,state);
     if(changed&&this.visible){this.draw(id,state);this.viewer.scene.requestRender();}
   }
   tick(elapsed,sharedCorners) {
     if(!this.visible)return;
     for(const [id,state] of this.frames) {
+      if(state.projection) continue;
       const shared=state.shared?sharedCorners(state.platformId):null;
       const ground=shared?{corners:shared}:smoothGroundGeometry(state.ground,state.targetGround,elapsed,state.project);
       if(!equalGroundGeometry(ground,state.ground)) {
@@ -140,14 +142,14 @@ export class TargetLayer {
     }
   }
   draw(id,state) {
-    const start=performance.now(),mapping=footprintProjection(state.ground?.corners);
+    const start=performance.now(),mapping=state.projection??footprintProjection(state.ground?.corners);
     const {reportedColor,estimatedColor,width,markerSize}=state.style;
     const wanted=new Set();
     // Retire first so new IDs in a replacement frame can reuse existing slots.
     const nextKeys=new Set(state.frame.targets.map(t=>JSON.stringify([id,state.generation,t.id])));
     for(const [key,item] of this.items)if(item.owner===id&&!nextKeys.has(key))this.release(key,item);
     for(const target of state.frame.targets) {
-      const placement=placeTarget(target,mapping);
+      const placement=placeTarget(state.projection && target.box?{box:target.box}:target,mapping);
       if(!placement)continue;
       const key=JSON.stringify([id,state.generation,target.id]);wanted.add(key);
       let item=this.items.get(key);

@@ -1,6 +1,6 @@
 {
   "name": "@impleotv-pm/uav-map-3d",
-  "version": "0.11.0",
+  "version": "0.12.0-rc.6",
   "publishConfig": {
     "registry": "https://npm.pkg.github.com"
   },
@@ -41,7 +41,15 @@
       "types": "./dist/react/index.d.ts",
       "import": "./dist/react/index.js"
     },
-    "./react/styles.css": "./dist/react/presentation.css"
+    "./react/styles.css": "./dist/react/presentation.css",
+    "./video": {
+      "types": "./dist/video.d.ts",
+      "import": "./dist/video.js"
+    },
+    "./video-renderer": {
+      "types": "./dist/videoRenderer.d.ts",
+      "import": "./dist/videoRenderer.js"
+    }
   },
   "files": [
     "dist",

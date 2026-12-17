@@ -65,8 +65,21 @@ export type MapConfig = {
 };
 export type CameraMode = "orbit" | "follow" | "sensor";
 export type VideoOverlayOptions = { enabled: boolean; opacity?: number; edgeFeather?: number; corners?: GroundPosition[] };
+export type VideoOrientation = {attitude: Attitude; sensor: Attitude};
+export type VideoCamera = {
+  position: Position;
+  frameCenter: GroundPosition | null;
+  range: number | null;
+  fov: NonNullable<Platform["fov"]>;
+  before: VideoOrientation;
+  after: VideoOrientation;
+  fraction: number;
+};
 export type VideoOverlayFrame = {
-  image: ImageBitmap | HTMLCanvasElement | HTMLVideoElement | OffscreenCanvas;
+  camera?: VideoCamera;
+  /** Omit for live targets. An empty list clears targets for this picture. */
+  vmtiReports?: VmtiFrameReport[];
+  image: {width:number;height:number;arrayBufferView:Uint8Array} | ImageBitmap | HTMLCanvasElement | HTMLVideoElement | OffscreenCanvas;
   corners: GroundPosition[];
   frameId: string;
   timestamp: string | null;
@@ -75,6 +88,9 @@ export type VideoOverlayFrame = {
 export type VideoDemandDetail = { platformId:string; visible:boolean; width:number; height:number };
 export type VideoStatusDetail = { platformId:string; status:"waiting"|"playing"|"invalid" };
 export type SceneOptions = {
+  /** Commit a pending picture before sampling the camera and targets. */
+  onBeforeVideoUpdate?: () => void;
+  onVideoStage?: (stage: "preUpdate" | "video" | "platforms" | "targets" | "camera") => void;
   onVideoDemand?: (detail:VideoDemandDetail) => void;
   onVideoStatus?: (detail:VideoStatusDetail) => void;
   assetBaseUrl: string;

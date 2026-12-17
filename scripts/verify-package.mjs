@@ -28,6 +28,10 @@ const bundledDocs=[...guides,...skillDocs.map(name=>`${skillRoot}/${name}`)];
 for(const name of bundledDocs)
   assert.ok(names.has(name),`Missing packed skill/documentation file ${name}`);
 assert.ok(names.has("CHANGELOG.md"), "Missing packed CHANGELOG.md");
+for (const name of ["video","videoRenderer","vmtiShader","sensorProfile"]) {
+  for (const ext of ["js","d.ts"]) assert.ok(names.has(`dist/${name}.${ext}`));
+}
+for (const ext of ["mjs","d.mts"]) assert.ok(names.has(`dist/videoReports.${ext}`));
 assert.ok(names.has("dist/react/MapEditor.js"), "Missing packed MapEditor");
 assert.ok(names.has("dist/react/theme.css"), "Missing packed editor theme stylesheet");
 for(const name of ["dist/react/index.js","dist/react/index.d.ts","dist/react/PresentationEditor.js","dist/react/ModelPreview.js","dist/react/types.d.ts","dist/react/presentation.css","dist/index.js","dist/index.d.ts","dist/geoPresentation.d.ts","dist/GroundOverlay.js","dist/HistoryLayer.js","dist/historyData.js","dist/historyHeatmap.js","dist/geo-core/index.js","dist/geo-core/index.d.ts","dist/decodedPlatform.js","dist/GeoVmtiLayer.js","dist/GeoDiagnosticsLayer.js","dist/geoDiagnostics.js","dist/models.d.mts","dist/orientation.d.mts","dist/vite.mjs","dist/vite.d.mts","dist/styles.css","assets/geoid/NOTICE.txt","assets/geoid/egm96_15.gtx","NOTICE.md"])

@@ -1,3 +1,20 @@
+## 0.12.0-rc.6
+
+- Add an optional monotonic deadline for coalesced sensor animation callbacks. Other views retain browser timing.
+
+## 0.12.0-rc.5
+
+- Add a six-picture file playback mode and a PTS-based deadline for waiting on geometry. Live defaults are unchanged.
+
+## 0.12.0-rc.4
+
+- Pace up to four ready video frames from original PTS and adapt presentation delay to measured picture and KLV jitter.
+
+## 0.12.0-rc.2
+
+- Share video PTS interpolation, timed sensor poses, image-space detections, bounded presentation and renderer diagnostics.
+- Reuse flat-ground video geometry, keep the video outline on the mesh and support opaque draws.
+
 # Changelog
 
 ## [0.11.0](https://github.com/impleotv/uav-map-3d/compare/v0.10.0...v0.11.0) (2026-12-16)

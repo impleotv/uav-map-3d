@@ -25,12 +25,12 @@ import { modelOrientation } from "./orientation.mjs";
 import { normalizeFrustumStyle } from "./frustumStyle.mjs";
 import { sceneBounds, framingRange } from "./framing.mjs";
 import { sensorViewPosition, groundReferenceFromRange } from "./sensorView.mjs";
-import { sensorZoom, sensorLens, smoothSensorCamera } from "./sensorCamera.mjs";
+import { interpolateAxes, sensorZoom, sensorLens, smoothSensorCamera } from "./sensorCamera.mjs";
 import { smoothPlatformPose } from "./platformMotion.mjs";
 import { smoothGroundGeometry, equalGroundGeometry } from "./groundMotion.mjs";
 import { readGeoidGrid } from "./geoid.mjs";
 import { VideoLayer } from "./VideoLayer.mjs";
-import type { VideoOverlayOptions, VideoOverlayFrame } from "./types.js";
+import type { VideoCamera, VideoOrientation, VideoOverlayOptions, VideoOverlayFrame } from "./types.js";
 import { TargetLayer } from "./TargetLayer.mjs";
 import { normalizeTargetStyle, targetCrosshairImage } from "./targetStyle.mjs";
 import { normalizeVmtiStyle } from "./vmtiStyle.mjs";
@@ -51,6 +51,8 @@ export class Scene {
   private sensorCamera?: ReturnType<typeof smoothSensorCamera>;
   private sensorCameraId: string | null = null;
   private sensorCameraTime = 0;
+  private cameraTimestamp: string | null = null;
+  get sensorCameraTimestamp() { return this.cameraTimestamp; }
   private platformUpdateTime = 0;
   private sensorWheel = (event: WheelEvent) => {
     if (this.mode !== "sensor") return;
@@ -143,8 +145,14 @@ export class Scene {
     this.viewer.canvas.addEventListener("wheel", this.sensorWheel, {passive:false});
     this.viewer.scene.globe.baseColor = Color.fromCssColorString("#273f4b");
     this.removeCameraListener = this.viewer.scene.preUpdate.addEventListener(() => {
+      const mark=this.options.onVideoStage;
+      mark?.("preUpdate");
+      this.options.onBeforeVideoUpdate?.();
+      mark?.("video");
       this.updatePlatforms();
+      mark?.("targets");
       this.updateCamera();
+      mark?.("camera");
     });
     this.removePrimitiveListener = this.viewer.scene.primitives.primitiveAdded.addEventListener(primitive => {
       if (primitive instanceof Model) primitive.errorEvent.addEventListener(error => {
@@ -152,7 +160,7 @@ export class Scene {
       });
     });
     this.removeTerrainListener = this.viewer.scene.globe.tileLoadProgressEvent.addEventListener(count => {
-      if (count === 0) {
+      if (count === 0 && !(this.viewer.terrainProvider instanceof EllipsoidTerrainProvider)) {
         this.targets?.invalidateSurface();
         for (const entry of this.platforms.values()) {
           entry.video?.refreshSurface();
@@ -211,9 +219,16 @@ export class Scene {
     const entry=this.platforms.get(id);
     if(!entry?.video || this.destroyed) return false;
     const layer=entry.video, active=layer.active, previous=layer.surface;
+    const hadReports=layer.vmtiReports!==undefined;
     const accepted=layer.setFrame(frame);
+    layer.vmtiReports=accepted?frame.vmtiReports:undefined;
+    layer.camera=accepted && frame.camera && frame.timestamp!=null
+      ? {...frame.camera,timestamp:frame.timestamp}:undefined;
     if(active!==layer.active) this.render(entry);
-    else if(accepted && layer.surface!==previous) this.applyVideoCorners(entry);
+    else if(accepted) {
+      if(layer.surface!==previous) this.applyVideoCorners(entry);
+      if(hadReports || layer.vmtiReports!==undefined) this.renderTargets(entry);
+    }
     return accepted;
   }
 
@@ -569,6 +584,11 @@ export class Scene {
       entry = { data, config: {...defaults}, model: this.viewer.entities.add({id:data.id}), graphics:[], lines:[] };
       this.platforms.set(data.id,entry);
     }
+    // Preserve targets pinned to a texture during unrelated telemetry updates.
+    const keepVideoTargets=!decoded && !entry.overlay && entry.video?.active &&
+      entry.video.vmtiReports!==undefined && !entry.data.stale && !data.stale &&
+      entry.data.name===data.name && !!data.vmtiSourceState && !!data.vmtiReports &&
+      JSON.stringify(entry.data.vmtiSourceState)===JSON.stringify(data.vmtiSourceState);
     const useDecodedSources=decoded && (this.decodedSources || this.control?.get(data.id));
     if (useDecodedSources) data.vmtiReports=decoded.reports;
     if (data.vmtiReports) this.sourceControl.update(data.id,data.name || data.id,data.vmtiReports.map(r=>r.source),data.vmtiSourceState);
@@ -580,7 +600,7 @@ export class Scene {
       entry.overlay.snapshot=snapshot;
       if (useDecodedSources) this.enableDecodedSources(entry);
     } else if (entry.decoded) entry.decoded.native=data;
-    this.render(entry);
+    this.render(entry,keepVideoTargets);
   }
 
   private finishUpdate(firstId:string|null) {
@@ -625,7 +645,7 @@ export class Scene {
     });
   }
 
-  private render(entry: Entry) {
+  private render(entry: Entry,keepVideoTargets=false) {
     if (this.destroyed) return;
     try {
     for (const graphic of entry.graphics) graphic.show = false;
@@ -641,15 +661,15 @@ export class Scene {
     entry.position = position;
     model.show = config.visible !== false && !!position;
     if (!position) { entry.pose = undefined; entry.ground = undefined; entry.targetOrientation = undefined; this.options.onStatus?.(data.id,"Position or altitude unavailable"); return; }
+    const ellipsoidGround=this.viewer.terrainProvider instanceof EllipsoidTerrainProvider;
     const project=(point:Cartesian3)=>{
       const cartographic=Cartographic.fromCartesian(point);
-      const height=this.viewer.scene.globe.getHeight(cartographic) ?? 0;
+      const height=ellipsoidGround && entry.video?.active?0:this.viewer.scene.globe.getHeight(cartographic) ?? 0;
       return Cartesian3.fromRadians(cartographic.longitude,cartographic.latitude,height);
     };
     const surfacePosition=(p:GroundPosition)=>project(Cartesian3.fromDegrees(p.longitude,p.latitude,0));
     const frameCenterSurface=data.frameCenter?surfacePosition(data.frameCenter):undefined;
     const frameCornerSurfaces=data.frameCorners?.map(corner=>corner?surfacePosition(corner):undefined);
-    const ellipsoidGround=this.viewer.terrainProvider instanceof EllipsoidTerrainProvider;
     const frameCenter=this.worldPosition(data.frameCenter) ?? (ellipsoidGround?groundReferenceFromRange(position,frameCenterSurface,data.range):undefined);
     const frameCorners=data.frameCorners?.map(corner=>this.worldPosition(corner));
     // Negative geodetic heights are valid. An ellipsoid-only globe otherwise
@@ -748,7 +768,7 @@ export class Scene {
       this.syncHistory(entry);
       this.syncOverlay(entry);
       this.renderTargetLocation(entry);
-      this.renderTargets(entry);
+      if(!keepVideoTargets || !entry.video?.active) this.renderTargets(entry);
     }
   }
 
@@ -792,7 +812,10 @@ export class Scene {
 
   private renderTargets(entry: Entry) {
     if(!this.targets)return;
-    const {id,targetFrame,vmtiReports,stale}=entry.data;
+    const {id,stale}=entry.data;
+    const timed: VmtiFrameReport[] | undefined=entry.video?.active?entry.video.vmtiReports:undefined;
+    const vmtiReports=timed??entry.data.vmtiReports;
+    const targetFrame=timed?timed.find(r=>r.source.key==="root")?.frame:entry.data.targetFrame;
     if (entry.overlay?.vmti || stale || entry.config.visible===false || entry.config.showVmtiTargets===false) {
       this.targets.remove(id);
       return;
@@ -827,6 +850,11 @@ export class Scene {
       const p=Cartographic.fromCartesian(point);
       return Cartesian3.fromRadians(p.longitude,p.latitude,ellipsoidGround?0:this.viewer.scene.globe.getHeight(p)??0);
     };
+    if(entry.video?.active && entry.video.vmtiReports!==undefined) {
+      this.targets.upsert(entry.data.id,presentationName(entry.config,entry.data.name),entry.data.generation??"",frame,
+        entry.video.surface!.corners,project,false,entry.config.vmtiStyle,entry.config.showVmtiId===true,source,entry.video.projection!);
+      return;
+    }
     const surface=(p:GroundPosition)=>project(Cartesian3.fromDegrees(p.longitude,p.latitude,0));
     const position=this.worldPosition(data.position);
     let axes;
@@ -892,6 +920,7 @@ export class Scene {
       entry.overlay?.tick(elapsed,pose.position);
       if (poseChanged || groundChanged) this.viewer.scene.requestRender();
     }
+    this.options.onVideoStage?.("platforms");
     this.targets?.tick(elapsed,(id:string)=>this.platforms.get(id)?.ground?.corners);
   }
 
@@ -947,20 +976,43 @@ export class Scene {
     this.viewer.scene.requestRender();
   }
 
+  private frameCamera(data:VideoCamera) {
+    const origin=this.worldPosition(data.position);
+    if(!origin) return;
+    const transform=Transforms.eastNorthUpToFixedFrame(origin);
+    const world=(v:number[])=>Matrix4.multiplyByPointAsVector(transform,new Cartesian3(...v),new Cartesian3());
+    const axes=(sample:VideoOrientation)=>{
+      const local=sceneAxes(sample.attitude,sample.sensor);
+      return {direction:world(local.forward),up:world(local.up)};
+    };
+    const orientation=interpolateAxes(axes(data.before),axes(data.after),data.fraction);
+    const ellipsoidGround=this.viewer.terrainProvider instanceof EllipsoidTerrainProvider;
+    const center=data.frameCenter;
+    const ground=center && Cartesian3.fromDegrees(center.longitude,center.latitude);
+    const frameCenter=this.worldPosition(center) ?? (ellipsoidGround?groundReferenceFromRange(origin,ground,data.range):undefined);
+    const viewpoint=sensorViewPosition({origin,direction:orientation.direction,frameCenter,range:data.range,
+      ellipsoidGround,project:(p:Cartesian3)=>Ellipsoid.WGS84.scaleToGeodeticSurface(p)});
+    return {position:viewpoint.position,...orientation,...sensorLens(data.fov,this.sensorZoomFactor)};
+  }
+
   private updateCamera() {
+    this.cameraTimestamp=null;
     if (this.mode !== "sensor") return;
     if (!this.selected) { this.setCameraMode("orbit"); return; }
     const entry = this.platforms.get(this.selected);
-    if (!entry?.position || !entry.sensor || !entry.data.fov || entry.config.visible === false) { this.setCameraMode("orbit"); return; }
+    const frame=entry?.video?.active?entry.video.camera:undefined;
+    const synced=frame && this.frameCamera(frame);
+    if (!entry || (!synced && (!entry.position || !entry.sensor || !entry.data.fov)) || entry.config.visible === false) { this.setCameraMode("orbit"); return; }
     if (this.sensorCameraId !== this.selected) {
       this.sensorCamera = undefined;
       this.sensorZoomFactor = 1;
       this.sensorCameraId = this.selected;
     }
     const now = performance.now();
-    const target = {position:entry.sensorPosition ?? entry.position, ...entry.sensor, ...sensorLens(entry.data.fov,this.sensorZoomFactor)};
+    if(synced) this.cameraTimestamp=frame.timestamp;
+    const target = synced ?? {position:entry.sensorPosition ?? entry.position!, ...entry.sensor!, ...sensorLens(entry.data.fov,this.sensorZoomFactor)};
     const previous = this.sensorCamera;
-    const pose = smoothSensorCamera(previous,target,(now-this.sensorCameraTime)/1000);
+    const pose = synced ?? smoothSensorCamera(previous,target,(now-this.sensorCameraTime)/1000);
     this.sensorCamera = pose;
     this.sensorCameraTime = now;
     entry.model.show = false;
@@ -970,7 +1022,11 @@ export class Scene {
     this.viewer.camera.setView({destination:pose.position,orientation:{direction,up}});
     // Cesium's 3D camera controller requires PerspectiveFrustum. Its fov is
     // horizontal for landscape frustums and vertical for portrait frustums.
-    this.viewer.camera.frustum = new PerspectiveFrustum({fov:2*Math.atan(Math.max(h,v)),aspectRatio:h/v,near:1,far:50000000});
+    const lens=this.viewer.camera.frustum as PerspectiveFrustum;
+    lens.fov=2*Math.atan(Math.max(h,v));
+    lens.aspectRatio=h/v;
+    lens.near=1;
+    lens.far=50000000;
     entry.model.show = false; // Avoid looking through the platform mesh.
     this.viewer.scene.requestRender();
   }

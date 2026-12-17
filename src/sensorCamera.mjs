@@ -19,6 +19,18 @@ function rotation({direction, up}) {
   return Quaternion.normalize(Quaternion.fromRotationMatrix(matrix), new Quaternion());
 }
 
+// Interpolate the composed orientations on the short arc (including
+// heading/roll wrap and near-nadir views), without a wall-clock filter.
+export function interpolateAxes(a, b, fraction) {
+    if (fraction === 0)
+        return a;
+    const matrix = Matrix3.fromQuaternion(Quaternion.slerp(rotation(a), rotation(b), fraction, new Quaternion()));
+    return {
+        direction: Cartesian3.negate(Matrix3.getColumn(matrix, 2, new Cartesian3()), new Cartesian3()),
+        up: Matrix3.getColumn(matrix, 1, new Cartesian3())
+    };
+}
+
 // Follow telemetry gently (600 ms), while lens/zoom changes respond in 120 ms.
 // Both are frame-rate independent and never predict beyond the last sample.
 // Reset after suspension or a teleport.

@@ -1,9 +1,9 @@
 import {
   ArcType, CallbackProperty, Color, ColorMaterialProperty, ConstantProperty, BoundingSphere, Buffer, BufferUsage, Cartesian3, Cartesian4, Cartographic, ComponentDatatype,
-  DrawCommand, Ellipsoid, EllipsoidalOccluder, IndexDatatype, Matrix4, Pass, RenderState,
+  DrawCommand, Ellipsoid, EllipsoidTerrainProvider, EllipsoidalOccluder, IndexDatatype, Matrix4, Pass, RenderState,
   BlendingState, ShaderProgram, Texture, VertexArray, destroyObject
 } from "cesium";
-import {cells, videoIndices, videoMesh, projectedSize, videoProjection, VideoDemand} from "./videoGeometry.mjs";
+import {cells, ellipsoidCells, videoIndices, videoMesh, projectedSize, videoProjection, VideoDemand} from "./videoGeometry.mjs";
 
 // Keep the version-specific Cesium render commands isolated here. Geometry,
 // imagery and camera motion can change independently.
@@ -99,7 +99,7 @@ export class VideoLayer {
     if(this.enabled && this.opacity>0 && scene.globe.show && videoProjection(corners)) {
       const points=corners.map(c=>{
         const p=Cartographic.fromDegrees(c.longitude,c.latitude);
-        p.height=scene.globe.getHeight(p)??0;
+        p.height=this.viewer.terrainProvider instanceof EllipsoidTerrainProvider?0:scene.globe.getHeight(p)??0;
         return Cartographic.toCartesian(p);
       });
       const occluder=new EllipsoidalOccluder(Ellipsoid.WGS84,camera.positionWC);
@@ -143,8 +143,8 @@ export class VideoLayer {
   outline(style) {
     if(!this.edge && this.active) {
       this.edge=this.viewer.entities.add({id:this.id+":graphic:video-edge",polyline:{
-        positions:new CallbackProperty(()=>this.surface?.corners.concat(this.surface.corners[0])??[],false),
-        arcType:ArcType.GEODESIC,clampToGround:true
+        positions:new CallbackProperty(()=>this.surface?.edge??[],false),
+        arcType:ArcType.NONE,clampToGround:false
       }});
     }
     if(this.edge) {
@@ -157,27 +157,43 @@ export class VideoLayer {
   refreshSurface() {
     this.dirty=true;
     if(!this.projection) return;
-    this.surface=videoMesh(this.projection,p=>this.viewer.scene.globe.getHeight(p),this.vertices);
+    const flat=this.viewer.terrainProvider instanceof EllipsoidTerrainProvider;
+    const grid=flat?ellipsoidCells(this.projection):cells;
+    const height=flat?()=>0:p=>this.viewer.scene.globe.getHeight(p);
+    this.surface=videoMesh(this.projection,height,this.vertices,grid);
     this.geometryDirty=true;
   }
 
-  createCommand(context) {
+  releaseCommand() {
+    this.command?.vertexArray.destroy();
+    this.command?.shaderProgram.destroy();
+    this.command=undefined;
+  }
+
+  createCommand(context,opaque) {
+    this.grid=this.surface.cells;
+    this.opaque=opaque;
     this.buffer=Buffer.createVertexBuffer({context,typedArray:this.vertices,usage:BufferUsage.DYNAMIC_DRAW});
     const vertexArray=new VertexArray({context,attributes:[0,1].map(index=>({
       index,vertexBuffer:this.buffer,componentsPerAttribute:3,componentDatatype:ComponentDatatype.FLOAT,
       strideInBytes:24,offsetInBytes:index*12
-    })),indexBuffer:Buffer.createIndexBuffer({context,typedArray:videoIndices(),usage:BufferUsage.STATIC_DRAW,indexDatatype:IndexDatatype.UNSIGNED_SHORT})});
+    })),indexBuffer:Buffer.createIndexBuffer({context,typedArray:videoIndices(this.grid),usage:BufferUsage.STATIC_DRAW,indexDatatype:IndexDatatype.UNSIGNED_SHORT})});
     this.command=new DrawCommand({
-      owner:this,vertexArray,pass:Pass.TRANSLUCENT,
+      owner:this,vertexArray,pass:opaque?Pass.OPAQUE:Pass.TRANSLUCENT,
       shaderProgram:ShaderProgram.fromCache({context,vertexShaderSource,fragmentShaderSource,attributeLocations:{position:0,imageCoord:1}}),
-      renderState:RenderState.fromCache({depthTest:{enabled:true},depthMask:false,blending:BlendingState.ALPHA_BLEND}),
+      renderState:RenderState.fromCache({depthTest:{enabled:true},depthMask:opaque,blending:opaque?BlendingState.DISABLED:BlendingState.ALPHA_BLEND}),
       uniformMap:{frameTexture:()=>this.texture,opacity:()=>this.opacity,edgeFeather:()=>this.edgeFeather}
     });
   }
 
   update(frameState) {
     if(!this.active || !this.viewer.scene.globe.show || !frameState.passes.render) return;
-    if(!this.command) this.createCommand(frameState.context);
+    const opaque=this.opacity===1 && this.edgeFeather===0;
+    if(!this.command || this.grid!==this.surface.cells || this.opaque!==opaque) {
+      this.releaseCommand();
+      this.createCommand(frameState.context,opaque);
+      this.geometryDirty=true;
+    }
     if(this.geometryDirty) {
       this.buffer.copyFromArrayView(this.vertices);
       this.command.modelMatrix=this.surface.modelMatrix;
@@ -190,6 +206,7 @@ export class VideoLayer {
   clear() {
     this.texture?.destroy();
     this.texture=this.corners=this.projection=this.surface=null;
+    this.camera=this.vmtiReports=undefined;
     this.report("waiting");
     this.viewer.scene.requestRender();
   }
@@ -201,8 +218,7 @@ export class VideoLayer {
     if(this.demand.tier) this.options.onVideoDemand?.({platformId:this.id,visible:false,width:0,height:0});
     if(this.edge) this.viewer.entities.remove(this.edge);
     this.texture?.destroy();
-    this.command?.vertexArray.destroy();
-    this.command?.shaderProgram.destroy();
+    this.releaseCommand();
     return destroyObject(this);
   }
 }

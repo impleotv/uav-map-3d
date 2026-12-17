@@ -9,7 +9,18 @@ export function videoProjection(corners) {
 }
 
 export const cells=16;
-export function videoIndices() {
+// Keep chord error below the half-metre surface lift on ordinary
+// ellipsoid footprints. Account for uneven projective subdivision.
+export function ellipsoidCells(mapping) {
+    const uv = [[0, 0], [1, 0], [1, 1], [0, 1]];
+    const corners = uv.map(([u, v]) => mapping.xy(u, v));
+    const weights = uv.map(([u, v]) => mapping.weight(u, v));
+    const diameter = Math.max(...corners.flatMap(a => corners.map(b => Cartesian3.distance(a, b))));
+    if (diameter <= 2000)
+        return 1;
+    return diameter * Math.max(...weights) / Math.min(...weights) <= 8000 ? 4 : cells;
+}
+export function videoIndices(cells=16) {
   const indices=new Uint16Array(cells*cells*6);
   for(let j=0,k=0;j<cells;j++) for(let i=0;i<cells;i++) {
     const a=j*(cells+1)+i,b=a+cells+1;
@@ -19,7 +30,7 @@ export function videoIndices() {
   return indices;
 }
 
-export function videoMesh(mapping, height, vertices) {
+export function videoMesh(mapping, height, vertices, cells=16) {
   const points=[],corners=[];
   for(let j=0,k=0;j<=cells;j++) for(let i=0;i<=cells;i++) {
     const u=i/cells,v=j/cells;
@@ -36,7 +47,13 @@ export function videoMesh(mapping, height, vertices) {
     vertices.set([local.x,local.y,local.z,u*w,v*w,w],k);
     k+=6;
   }
-  return {points,corners,modelMatrix:Matrix4.clone(mapping.world)};
+  const edge=[],stride=cells+1;
+  for(let i=0;i<cells;i++) edge.push(points[i]);
+  for(let i=0;i<cells;i++) edge.push(points[i*stride+cells]);
+  for(let i=cells;i>0;i--) edge.push(points[cells*stride+i]);
+  for(let i=cells;i>0;i--) edge.push(points[i*stride]);
+  edge.push(points[0]);
+  return {points,corners,edge,cells,modelMatrix:Matrix4.clone(mapping.world)};
 }
 
 // Clip in homogeneous coordinates so a near-plane crossing or a footprint

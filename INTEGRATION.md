@@ -251,3 +251,50 @@ Programmatic changes redraw without firing the callback. Use
 `sourceKey` together with the original `targetId` in selection details.
 Source selection affects detections independently of telemetry amendment
 selection and geographic comparison.
+
+## Timed video in sensor view
+
+Import `VideoReports`, `VideoQueue` and `runSensorView` from the package's
+`/video` entry. This entry can run in a player without importing Cesium.
+The optional `/video-renderer` entry exports `warmVmtiShader` and `profileSensor`.
+Dispose each helper before destroying its viewer.
+
+Use one VideoReports instance per playback epoch. Supply normalized four-corner
+geometry in image order, decoded camera fields, a numeric PID, a monotonically
+increasing sequence and 33-bit 90 kHz PTS. Feed every sequence, including sparse
+reports. Omit corners for unrelated reports and use null to invalidate a footprint.
+Set detections on the first VMTI packet and supply intact packet fields, including
+explicit empty updates. Use lookup(pts) for camera and geometry, and
+presentation(pts) for the matching detector packet. Only the host decodes KLV,
+resolves transport clocks and normalizes target coordinates.
+
+Use VideoQueue for ready pictures. Its capacity bounds the backlog. The release
+callback owns discarded pictures. Call reset on seek, source change and teardown.
+Use the queue's shouldRender from runSensorView. In onBeforeVideoUpdate, shift
+one picture, supply image, corners, camera, timestamp and vmtiReports in one
+updateVideoFrame call, then release the image. An omitted vmtiReports uses the
+live target feed. An empty array clears detections for that picture. The camera
+timestamp is observable as sensorCameraTimestamp at postRender. Restore the normal
+render loop by calling the function returned from runSensorView.
+
+Use `performance.timeOrigin + performance.now()` for both `capturedAt` (when
+the picture reached the host) and `readyAt` (when its geometry became available).
+Use `sparse: true` for presentation-paced sparse geometry that needs lookahead.
+By default the four-picture queue uses a 67–120 ms reserve, rising to
+270–300 ms for sparse geometry. For presentation-paced files, opt in with
+`new VideoQueue(release, superseded, "file")`. This mode holds up to six
+ready pictures and uses 135–150 ms for dense metadata or 330–350 ms for
+sparse geometry. Feed complete pictures while `length < capacity`.
+Use `geometryDeadline(pts, capturedAt, sparse)` to limit lookahead for
+unmatched pictures. The method predicts the deadline from the existing
+90 kHz clock, leaves half a refresh for upload and returns milliseconds
+on the same clock as `capturedAt`. It does not advance the queue.
+The scheduler accounts for this reserve once, then follows original PTS steps.
+
+For externally paced rendering, the optional fifth argument to `runSensorView`
+returns the expected refresh interval in milliseconds (8–25). For example,
+a 30000/1001 file with two opportunities per picture uses 1001/60 ms.
+The animation callback and a backup timer share one deadline. The ready
+callback receives the scheduled time. Keep using the picture's PTS for
+camera and detection selection. Return zero or undefined to go back to
+browser timing. Omit this argument for ordinary requestAnimationFrame use.
