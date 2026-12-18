@@ -1,3 +1,11 @@
+# Changelog
+
+## [0.12.0](https://github.com/impleotv/uav-map-3d/compare/v0.11.0...v0.12.0) (2026-12-18)
+
+### Features
+
+* Share PTS-driven video rendering and sensor pacing ([de087ee](https://github.com/impleotv/uav-map-3d/commit/de087ee7871b24398427acfa4ea960f5dfb701f2))
+
 ## 0.12.0-rc.6
 
 - Add an optional monotonic deadline for coalesced sensor animation callbacks. Other views retain browser timing.
@@ -15,7 +23,7 @@
 - Share video PTS interpolation, timed sensor poses, image-space detections, bounded presentation and renderer diagnostics.
 - Reuse flat-ground video geometry, keep the video outline on the mesh and support opaque draws.
 
-# Changelog
+
 
 ## [0.11.0](https://github.com/impleotv/uav-map-3d/compare/v0.10.0...v0.11.0) (2026-12-16)
 
