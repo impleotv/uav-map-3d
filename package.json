@@ -26,6 +26,10 @@
       "types": "./dist/models.d.mts",
       "import": "./dist/models.mjs"
     },
+    "./pilot": {
+      "types": "./dist/pilot.d.ts",
+      "import": "./dist/pilot.js"
+    },
     "./orientation": {
       "types": "./dist/orientation.d.mts",
       "import": "./dist/orientation.mjs"

@@ -180,6 +180,41 @@ The lower-level `MapEditor` and existing optional `mapConfig` props remain
 supported. Applications with the complete settings UI should use
 `SceneConfigEditor` to avoid duplicating those controls.
 
+## Pilot View settings
+
+`PilotViewEditor` is a controlled form exported from
+`@impleotv-pm/uav-map-3d/react`. Use the same editor styles and theme as
+`PresentationEditor`. It works standalone or as an `extraTabs` item and
+loads without a Cesium viewer. The host owns the draft, preview, save and
+cancel actions.
+
+```tsx
+import {PilotViewEditor, type PresentationDraft} from "@impleotv-pm/uav-map-3d/react";
+
+function pilotTab(value: PresentationDraft, onChange: (draft: PresentationDraft) => void) {
+  return {
+    key: "pilot",
+    label: "Pilot View",
+    content: <PilotViewEditor value={value.pilot ?? {}}
+      onChange={pilot => onChange({...value, pilot})} />,
+  };
+}
+```
+
+Pass `busy` to disable all controls. Allow empty numeric fields while editing.
+Use `pilotError(draft)` from `@impleotv-pm/uav-map-3d/models` before applying
+a standalone draft. For a whole presentation use `presentationError`.
+An empty error string means the draft can be applied. The FOV control writes
+the corresponding focal length so there is one optical configuration to save.
+
+Resolve defaults, source settings and PID overrides with
+`resolvePresentation(defaults, source, pid).pilot` or use
+`resolvePilotSettings(...pilotLayers)` for pilot settings alone. Each lens,
+mount and HUD field inherits independently. Explicit zero and false survive.
+Keep the sparse overrides for persistence and send the resolved values to
+[`PilotView.configure`](RENDERER.md#pilot-view). To reset one layer,
+remove its `pilot` property and resolve again.
+
 ## Registration controls
 
 Pass the optional `geoRegistration` prop to `PresentationEditor` to add a

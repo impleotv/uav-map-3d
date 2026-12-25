@@ -1,3 +1,4 @@
+export * from "./pilotSettings.js";
 import type {PresentationModel, PresentationPreset, PresentationDraft} from "./modelTypes.js";
 export declare const presentationPresets: Readonly<Record<PresentationPreset,string>>;
 export declare const presentationDefaults: Readonly<PresentationModel>;

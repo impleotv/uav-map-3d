@@ -95,3 +95,9 @@ export type SceneConfigEditorProps = {
   onSave: ()=>void;
   onCancel: ()=>void;
 };
+
+export interface PilotViewEditorProps {
+  value: import("../pilotSettings.js").PilotDraft;
+  onChange: (value: import("../pilotSettings.js").PilotDraft) => void;
+  busy?: boolean;
+}

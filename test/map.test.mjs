@@ -3,8 +3,10 @@ import test from "node:test";
 import {Event, Ion, IonResource, IonImageryProvider, CesiumTerrainProvider, Cesium3DTileset, EllipsoidTerrainProvider} from "cesium";
 import {Scene} from "../dist/index.js";
 
-function fixture() {
-  const scene=Object.create(Scene.prototype), errors=[], layers=[], primitives=[];
+import {PilotView} from "../dist/pilot.js";
+
+function fixture(View=Scene) {
+  const scene=Object.create(View.prototype), errors=[], layers=[], primitives=[];
   Object.assign(scene,{destroyed:false,mapGeneration:0,platforms:new Map(),options:{onError:message=>errors.push(message)},
     viewer:{imageryLayers:{removeAll(){layers.length=0;},addImageryProvider(p){layers.push(p);}},
       scene:{globe:{show:true},requestRender(){},primitives:{add(p){primitives.push(p);return p;},remove(p){primitives.splice(primitives.indexOf(p),1);p.destroy();}}}}});
@@ -12,6 +14,27 @@ function fixture() {
 }
 const ion={accessToken:"test-token",worldTerrain:true,osmBuildings:true,bingAerial:true};
 const tileset=()=>({tileFailed:new Event(),destroyed:false,destroy(){this.destroyed=true;}});
+
+test("the map and pilot own separate terrain and tiles with the same configuration",async t=>{
+  const {scene:map}=fixture(), {scene:pilot}=fixture(PilotView);
+  t.mock.method(IonResource,"fromAssetId",async id=>id);
+  t.mock.method(CesiumTerrainProvider,"fromUrl",async()=>({errorEvent:new Event()}));
+  t.mock.method(Cesium3DTileset,"fromUrl",async()=>tileset());
+  const config={ion:{accessToken:"test",googlePhotorealistic:true,worldTerrain:true}};
+  await Promise.all([map.configureMap(config),pilot.configureMap(config)]);
+  const terrain=pilot.viewer.terrainProvider, tiles=pilot.googlePhotorealistic;
+  assert.notEqual(terrain,map.viewer.terrainProvider);
+  assert.notEqual(tiles,map.googlePhotorealistic);
+  await map.configureMap({offline:true});
+  pilot.configure({hud:{opacity:0},lens:{focalLength:85}});
+  assert.equal(pilot.viewer.terrainProvider,terrain);
+  assert.equal(pilot.googlePhotorealistic,tiles);
+  assert.equal(tiles.destroyed,false);
+  assert.equal(pilot.viewer.scene.globe.show,false);
+  await pilot.configureMap({offline:true});
+  assert.equal(tiles.destroyed,true);
+  assert.equal(pilot.viewer.scene.globe.show,true);
+});
 
 test("online assets use per-scene credentials, and offline removes buildings",async t=>{
   const {scene,layers,primitives}=fixture(), ids=[], building=tileset(), globalToken=Ion.defaultAccessToken;

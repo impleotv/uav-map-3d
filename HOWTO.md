@@ -3,7 +3,7 @@
 ## Try the examples
 
 In a checkout, run `npm ci` and `npm run sample`. Open the local URL printed
-by Vite. All three examples use the public package API. The npm archive ships
+by Vite. All examples use the public package API. The npm archive ships
 the guides and skill. Use the checkout to run the sample pages.
 
 | Page | What to check |
@@ -11,6 +11,16 @@ the guides and skill. Use the checkout to run the sample pages.
 | `/` | Native telemetry, camera modes, ten platforms and 500 detections at 10 Hz |
 | `/terrain.html` | Synthetic terrain, decoded KLV, comparison, geographic VMTI and flight history |
 | `/presentation.html` | React presentation editor and model preview lifecycle under Strict Mode |
+| `/pilot.html` | Aircraft-mounted camera and 3D map with shared offline terrain, lens controls and three HUD layouts |
+
+### Try Pilot View
+
+Pause the flight and use the roll and pitch sliders to bank the aircraft and
+move the local-level line. Under **Settings**, try 24 mm and 50 mm, then set
+mount pitch to −10°. The nose reference moves above the center. Switch between
+Flight, Minimal and Classic, then reduce HUD opacity to zero. Terrain stays
+visible. **Missing attitude** should replace it with a warning. Re-enable
+attitude and resume with 5 Hz raw telemetry to try the platform smoothing.
 
 ### Review a registration
 

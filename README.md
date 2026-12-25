@@ -12,6 +12,7 @@ The renderer works independently of React and the 2D map.
 | Connect telemetry and amendments | [Native platforms](RENDERER.md#native-platforms) · [Decoded KLV](RENDERER.md#decoded-klv-input) |
 | Compare footprints and debug corrections | [Ground overlays](RENDERER.md#geographic-ground-overlays) · [Comparison](RENDERER.md#registration-comparison) · [Diagnostics](RENDERER.md#registration-diagnostics) |
 | Connect detections and review the display | [Geographic VMTI](RENDERER.md#geographic-vmti) · [Events and effective model](RENDERER.md#effective-presentation-and-events) |
+| Render the terrain ahead of the aircraft | [Pilot View](RENDERER.md#pilot-view) · [Host example](INTEGRATION.md#pilot-view-integration) · [HUD editor](REACT.md#pilot-view-settings) |
 | Replay a survey | [Terrain history](RENDERER.md#terrain-history) |
 | Build a settings UI | [React controls](REACT.md#registration-controls) |
 | Run the examples or install the agent skill | [Walkthrough](HOWTO.md#try-the-examples) · [Skill installation](HOWTO.md#skills) |
@@ -38,6 +39,10 @@ Run the following in the library checkout with Node 22.21+ (22.x) or Node 24+.
 npm ci
 npm pack
 ```
+
+To try Pilot View locally, run `npm run sample` and open `/pilot.html`.
+The example shows a forward-facing Cesium camera and a separate 3D map of
+the same synthetic valley. Both work offline from platform telemetry.
 
 Copy the reported archive to your application as `uav-map-3d.tgz`, then run
 

@@ -154,6 +154,101 @@ pool reuse; the target checkbox exercises visibility. It reports update and
 render timing, active/allocated slots and browser heap where available.
 It uses bundled resources and no network map provider.
 
+## Pilot View
+
+Import `PilotView` from `@impleotv-pm/uav-map-3d/pilot`. It renders a synthetic
+view of the terrain and 3D content ahead of the aircraft. A platform position
+and attitude suffice. The camera ignores payload orientation, sensor FOV,
+model alignment, footprint data and map camera controls. See the
+[host example](INTEGRATION.md#pilot-view-integration).
+
+Create `new PilotView(container, options)` in a sized element. Use the map's
+`assetBaseUrl`, `cesiumBaseUrl`, `onError` and [map settings](#camera-and-terrain).
+Optional properties include `config` (a partial `PilotConfig`), `targetFrameRate`,
+`onZoom(factor)` and `onStatus(message)`. An empty status clears the warning.
+The view owns a separate Cesium viewer. The host can use `viewer` and
+`googlePhotorealistic` for lighting, credits and branding as in the map.
+
+| Operation | Behavior |
+| --- | --- |
+| `await configureMap(config)` | Replace terrain, imagery, buildings and 3D tiles using the same provider precedence and offline rules as `Scene`. Call only when map settings change. |
+| `setSample(sample)` | Supply one complete platform snapshot. The next draw uses the newest pose for the camera and HUD. |
+| `configure(config)` | Replace pilot settings, filling omitted fields from defaults. Invalid settings throw and preserve the prior view. Read a copy via `configuration`. |
+| `setZoom(factor)` | Set a temporary focal length multiplier from 0.25 to 16. The wheel also changes `zoomFactor`. Use 1 to reset. |
+| `setTraffic(aircraft)` | Replace other visible aircraft using `id`, `position`, `attitude`, `model` and optional `stale`. Send after the selected sample. Uses physical model scale and excludes the selected ID. |
+| `resetSource()` | Clear pose, time, instruments and traffic while retaining settings and providers. |
+| `resize()`, `suspend()`, `resume()` | Recompute the projection for a visible viewport, stop the render loop while hidden and resume with current data. |
+| `destroy()` | Remove handlers, dispose the viewer and remove the overlay. Safe to repeat. |
+
+### Aircraft samples
+
+Supply a `PilotSample` with opaque live `id`, optional `generation`, `timestamp`
+(string or null), `position`, `attitude` and `timing`. The timestamp is preserved
+verbatim, including nanosecond strings. Supply latitude and longitude in
+degrees, height in meters with `reference: "ellipsoid"` (default) or `"msl"`,
+and true heading clockwise from north, pitch positive nose up and roll positive
+right wing down in degrees. Use null for an unavailable position or attitude.
+The view clears invalid poses and waits for the EGM96 grid for MSL input.
+Negative heights remain valid. A surface warning never moves the aircraft.
+
+- Use `timing: "display"` for existing interpolated packets. The camera takes
+  their pose directly. Set `timing: "raw"` for sparse measurements to ease
+  Earth-fixed position and interpolate orientation along the shortest arc.
+  `smoothingMs` is the time constant, default 100 ms, range 0–2000. Zero
+  disables smoothing. Motion stops at the latest measurement.
+- Set `paused: true` when paused or stepping. Set `discontinuity: true` on
+  the first sample after seeking, looping or changing rate. An identity or
+  generation change resets the pose automatically.
+- The host determines freshness. Set `stale: true` to freeze the last view
+  for this identity, hide the instruments and show a warning. Reset on expiry
+  or removal. A paused sample stays valid until the host changes it.
+- Optional `motion` fields use m/s. Supply fresh `groundSpeed`, `trueAirspeed`,
+  `indicatedAirspeed` and `verticalSpeed` (positive climb) as available.
+  The flight path marker also needs compatible `northVelocity` and
+  `eastVelocity`. It disappears at negligible speed or behind the camera.
+
+### Optics and instruments
+
+The default `lens` has a 24 mm `focalLength` and 36 mm `imageWidth`, yielding
+73.74° horizontal FOV. Use `horizontalFov(lens)` and
+`focalLengthForFov(degrees, imageWidth)` to convert. Horizontal coverage is
+preserved across resize, including portrait orientation. Specify `mount`
+displacements in meters along the aircraft's `forward`, `right` and `down`
+axes. Mount `yaw`, `pitch` and `roll` rotate the fixed camera in degrees.
+Positive yaw points right. A pitch of −10° points below the nose.
+
+Choose `hud.template` from `"flight"` (tapes and ladder), `"classic"` (green
+boxed readouts) and `"minimal"` (compact marks and edge values). Small views
+automatically simplify the symbology. The horizon indicates local level and
+may differ from the mountain skyline. The nose and velocity markers use the
+same projection as the terrain. Set `enabled`, `opacity` (0–1), `scale`,
+`stroke`, `outline`, `color` and `accent` independently of terrain and warnings.
+Empty colors use the template defaults. Instruments have individual toggles.
+
+The host can also pass `calculatedMotion` in m/s for the same platform and
+sample. Set `hud.motionSource` to `"auto"` (default), `"reported"` or
+`"calculated"`. Auto prefers reported data and uses estimates for gaps, a
+zero ground speed or zero horizontal vector with at least 3 m/s estimated
+movement, and a zero vertical speed with at least 1.5 m/s estimated climb
+or descent. For sustained discrepancies, hosts can set `preferGroundSpeed`,
+`preferVerticalSpeed` or `preferTrack` on `calculatedMotion`. Auto uses these
+hints for nonzero readings only when the corresponding estimates are finite.
+The HUD uses north and east from the same source. The ≈ symbol
+marks estimated ground and vertical speeds. IAS and TAS remain reported only.
+
+The default `hud.speedSource` is `"auto"`, preferring IAS, then TAS, then GS.
+Explicit `"IAS"`, `"TAS"` and `"GS"` show a dash for missing measurements.
+`hud.secondaryGS` defaults to true and adds available ground speed alongside
+airspeed. Both ground readouts follow `motionSource`. Airspeed always comes
+from telemetry and does not affect the flight path marker.
+Aviation units are knots, feet MSL and feet per minute. With `hud.units` set to
+`"metric"`, set `hud.metricSpeedUnit` to `"m/s"` (default) or `"km/h"` for GS,
+IAS and TAS. Vertical speed stays in m/s and altitudes stay in meters.
+The setting affects display only. MSL readings require the geoid. Optional `agl` shows an
+estimate from loaded terrain under the aircraft, hidden over the ellipsoid
+and Google photorealistic tiles. All altitude readings use the platform
+reference point before camera displacement.
+
 ## Native VMTI
 
 `Platform.targetFrame` optionally supplies a frame key, its own geometry and

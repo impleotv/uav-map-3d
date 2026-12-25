@@ -25,7 +25,7 @@ test("shared editors retain tab drafts, validate hidden fields and own preview l
     node.dispatchEvent(new Event("input",{bubbles:true}));
   });};
   try {
-    const {PresentationEditor,PresentationPanel,SceneConfigEditor}=await server.ssrLoadModule("/dist/react/index.js");
+    const {PresentationEditor,PresentationPanel,SceneConfigEditor,PilotViewEditor}=await server.ssrLoadModule("/dist/react/index.js");
     let value=resolvePresentation(),busy=false,saveCount=0,resetCount=0,renderAppearanceTab;
     const view=()=>React.createElement(PresentationPanel,{choices:[{key:"a",label:"A"}],selectedKey:"a",onSelect(){},onSave:()=>saveCount++,onReset:()=>resetCount++,onClose(){},saveDisabled:!!value.frustum?.rays&&value.frustum.rays.width===""},React.createElement(PresentationEditor,{value,onChange:next=>{value=next;root.render(view());},busy,renderAppearanceTab,assetBaseUrl:"http://localhost/scene/",cesiumBaseUrl:"http://localhost/cesium/"}));
     await render(view());
@@ -120,6 +120,52 @@ test("shared editors retain tab drafts, validate hidden fields and own preview l
     assert.equal(document.querySelector('[role="tabpanel"]:not([hidden])').textContent,"Host video controls");
     await render(React.createElement(PresentationEditor,{value,onChange(){},showPreview:false}));
     assert.equal(button("Model").getAttribute("aria-selected"),"true");
+
+    let pilot={mount:{pitch:-10}};
+    const pilotTab=()=>React.createElement(PresentationEditor,{value,onChange(){},showPreview:false,
+      extraTabs:[{key:"pilot",label:"Pilot View",content:React.createElement(PilotViewEditor,{
+        value:pilot,onChange:next=>{pilot=next;root.render(pilotTab());}
+      })}]});
+    await render(pilotTab());
+    await click(button("Pilot View"));
+    await click(button("50 mm"));
+    assert.equal(pilot.lens.focalLength,50);
+    const fov=[...document.querySelectorAll("label")].find(label=>label.textContent==="Horizontal FOV (°)").querySelector("input");
+    assert.equal(fov.value,"39.598");
+    await input(fov,"90");
+    assert.ok(Math.abs(pilot.lens.focalLength-18)<1e-8);
+    await input(document.querySelector('[aria-label="HUD opacity"]'),"0");
+    assert.equal(pilot.hud.opacity,0);
+    assert.equal(pilot.mount.pitch,-10);
+    assert.equal(pilot.hud.template,undefined,"editing one field preserves inherited settings");
+
+    const unitSelect=unit=>document.querySelector(`option[value="${unit}"]`)?.parentElement;
+    const changeUnit=async unit=>act(async()=>{
+      const field=unitSelect(unit);
+      field.value=unit;
+      field.dispatchEvent(new Event("change",{bubbles:true}));
+    });
+    assert.equal(unitSelect("km/h"),undefined);
+    assert.equal(unitSelect("IAS").value,"auto");
+    await changeUnit("TAS");
+    assert.equal(pilot.hud.speedSource,"TAS");
+    const secondary=()=>[...document.querySelectorAll("label")].find(l=>l.textContent.includes("Show ground speed"))?.querySelector("input");
+    assert.equal(secondary().checked,true);
+    await act(async()=>secondary().click());
+    assert.equal(pilot.hud.secondaryGS,false);
+    await changeUnit("GS");
+    assert.equal(secondary(),undefined);
+    await changeUnit("IAS");
+    assert.equal(secondary().checked,false);
+    await changeUnit("metric");
+    assert.equal(unitSelect("km/h").value,"m/s");
+    await changeUnit("km/h");
+    assert.equal(pilot.hud.metricSpeedUnit,"km/h");
+    await changeUnit("aviation");
+    assert.equal(unitSelect("km/h"),undefined);
+    await changeUnit("metric");
+    assert.equal(unitSelect("km/h").value,"km/h");
+    assert.equal(pilot.hud.opacity,0);
 
     let closed=false;
     await render(React.createElement(PresentationPanel,{choices:[{key:"a",label:"A"}],selectedKey:"a",onSelect(){},onSave(){},

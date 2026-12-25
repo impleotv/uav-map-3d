@@ -1,13 +1,13 @@
 import { VmtiSourceControl, type VmtiSourceTheme } from "./geo-core/vmtiControl.js";
 import { selectedVmtiSources, vmtiAppearance, type VmtiSourceConfig } from "./geo-core/vmtiSources.js";
 import {
-  Viewer, Cartesian3, Cartographic, Matrix4, Transforms, Quaternion,
+  Cartesian3, Cartographic, Matrix4, Transforms, Quaternion,
   Cartesian2, Color, ColorMaterialProperty, ArcType, ConstantPositionProperty, ConstantProperty, CallbackProperty, Entity, PolygonHierarchy,
-  UrlTemplateImageryProvider, CesiumTerrainProvider, EllipsoidTerrainProvider,
+  EllipsoidTerrainProvider,
   Ellipsoid, Ray, IntersectionTests, PerspectiveFrustum,
-  HeadingPitchRange, Math as CesiumMath, buildModuleUrl,
-  GeographicTilingScheme, WebMercatorTilingScheme, Model,
-  IonResource, IonImageryProvider, IonWorldImageryStyle, Cesium3DTileset, PolylineDashMaterialProperty,
+  HeadingPitchRange, Math as CesiumMath,
+  Model,
+  PolylineDashMaterialProperty,
 } from "cesium";
 import { readDiagnostics } from "./geoDiagnostics.js";
 import { DecodedPlatform, type DecodedPlatformUpdate } from "./decodedPlatform.js";
@@ -28,13 +28,13 @@ import { sensorViewPosition, groundReferenceFromRange } from "./sensorView.mjs";
 import { interpolateAxes, sensorZoom, sensorLens, smoothSensorCamera } from "./sensorCamera.mjs";
 import { smoothPlatformPose } from "./platformMotion.mjs";
 import { smoothGroundGeometry, equalGroundGeometry } from "./groundMotion.mjs";
-import { readGeoidGrid } from "./geoid.mjs";
+import { CesiumEnvironment } from "./CesiumEnvironment.js";
 import { VideoLayer } from "./VideoLayer.mjs";
 import type { VideoCamera, VideoOrientation, VideoOverlayOptions, VideoOverlayFrame } from "./types.js";
 import { TargetLayer } from "./TargetLayer.mjs";
 import { normalizeTargetStyle, targetCrosshairImage } from "./targetStyle.mjs";
 import { normalizeVmtiStyle } from "./vmtiStyle.mjs";
-import type { VmtiFrameReport, Platform, ModelConfig, SceneOptions, MapConfig, CameraMode, Position, GroundPosition, FrustumStyle, LineStyle, VmtiStyle } from "./types.js";
+import type { VmtiFrameReport, Platform, ModelConfig, SceneOptions, CameraMode, Position, GroundPosition, FrustumStyle, LineStyle, VmtiStyle } from "./types.js";
 
 type PlatformPose = {position: Cartesian3; orientation?: Quaternion};
 type GroundGeometry = {center?: Cartesian3; corners: (Cartesian3 | undefined)[]};
@@ -42,8 +42,7 @@ type Entry = { video?:VideoLayer; history?:HistoryLayer; decoded?:DecodedPlatfor
 const defaults = presentationDefaults as Entry["config"];
 const radians = CesiumMath.toRadians;
 
-export class Scene {
-  readonly viewer: Viewer;
+export class Scene extends CesiumEnvironment<SceneOptions> {
   private platforms = new Map<string, Entry>();
   private selected: string | null = null;
   private mode: CameraMode = "orbit";
@@ -60,18 +59,12 @@ export class Scene {
     const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? this.viewer.canvas.clientHeight : 1);
     this.zoomSensor(Math.exp(-Math.max(-300, Math.min(300, pixels)) * 0.002));
   };
-  private destroyed = false;
-  private mapGeneration = 0;
-  private osmBuildings?: Cesium3DTileset;
-  private googlePhotorealistic?: Cesium3DTileset;
   private initialFramed = false;
-  private geoid: ((lat: number, lon: number) => number) | null = null;
   private removeCameraListener: () => void;
   private removeSelectionListener: () => void;
   private removeTerrainListener: () => void;
   private removePrimitiveListener: () => void;
   private modelChecks = new Map<string, "loading" | "valid" | "failed">();
-  private options: SceneOptions;
   private frustumStyle: FrustumStyle = normalizeFrustumStyle();
   private targets?: TargetLayer;
   private decodedSources=false;
@@ -131,19 +124,9 @@ export class Scene {
   private legend?: RegistrationLegend;
 
   constructor(container: HTMLElement, options: SceneOptions) {
-    this.options = options;
-    (buildModuleUrl as typeof buildModuleUrl & {setBaseUrl(url: string): void}).setBaseUrl(options.cesiumBaseUrl);
-    this.viewer = new Viewer(container, {
-      baseLayer: false, baseLayerPicker: false, geocoder: false, animation: false,
-      timeline: false, homeButton: false, navigationHelpButton: false,
-      sceneModePicker: false, fullscreenButton: false, selectionIndicator: true,
-      infoBox: false, requestRenderMode: true, maximumRenderTimeChange: Infinity,
-      terrainProvider: new EllipsoidTerrainProvider(), shouldAnimate: false,
-    });
-    this.viewer.scene.globe.depthTestAgainstTerrain = true;
+    super(container, options, true);
     this.targets = new TargetLayer(this.viewer,options.onVmtiSelect,options.onCorrespondenceSelect);
     this.viewer.canvas.addEventListener("wheel", this.sensorWheel, {passive:false});
-    this.viewer.scene.globe.baseColor = Color.fromCssColorString("#273f4b");
     this.removeCameraListener = this.viewer.scene.preUpdate.addEventListener(() => {
       const mark=this.options.onVideoStage;
       mark?.("preUpdate");
@@ -180,21 +163,25 @@ export class Scene {
         options.onSelect?.(id);
       }
     });
-    this.viewer.scene.renderError.addEventListener((_scene, error) => this.error(`3D rendering failed: ${error.message}`));
-    void fetch(new URL("geoid/egm96_15.gtx", options.assetBaseUrl)).then(r => {
-      if (!r.ok) throw new Error("Geoid grid unavailable");
-      return r.arrayBuffer();
-    }).then(buffer => {
-      if (this.destroyed) return;
-      this.geoid = readGeoidGrid(buffer);
-      this.targets?.invalidateSurface();
-      for (const entry of this.platforms.values()) this.render(entry);
-      if (!this.initialFramed && [...this.platforms.values()].some(entry=>entry.position||entry.targetPoint)) {
-        this.initialFramed = true;
-        this.select(this.platforms.keys().next().value ?? null);
-        this.fitAll();
-      }
-    }).catch(error => this.error(`${error.message}; MSL positions cannot be displayed accurately.`));
+  }
+
+  protected geoidReady() {
+    this.targets?.invalidateSurface();
+    for (const entry of this.platforms.values()) this.render(entry);
+    if (!this.initialFramed && [...this.platforms.values()].some(entry=>entry.position||entry.targetPoint)) {
+      this.initialFramed = true;
+      this.select(this.platforms.keys().next().value ?? null);
+      this.fitAll();
+    }
+  }
+
+  protected refreshSurface() {
+    this.targets?.invalidateSurface();
+    for (const entry of this.platforms.values()) {
+      entry.video?.refreshSurface();
+      this.syncHistory(entry,true);
+      this.render(entry);
+    }
   }
 
   /** A provider supplies complete reported image corners, independently of estimated sensor rays. */
@@ -254,7 +241,6 @@ export class Scene {
       corners.forEach((p:Cartesian3,i:number)=>{entry.rays![i+offset][1]=p;});
   }
 
-  private error(message: string) { if (!this.destroyed) this.options.onError?.(message); }
   /** Attach a detached geographic snapshot to an existing native platform. */
   setPresentationModel(model: GeoPresentationModel) {
     if (this.destroyed) return;
@@ -508,13 +494,6 @@ export class Scene {
     for(const entry of this.platforms.values())this.render(entry);
     this.viewer.scene.requestRender();
   }
-  private worldPosition(p: Position | GroundPosition | null): Cartesian3 | undefined {
-    if (!p || typeof p.height!=="number" || ![p.latitude,p.longitude,p.height].every(Number.isFinite) || Math.abs(p.latitude)>90 || Math.abs(p.longitude)>180) return;
-    if (p.reference === "msl" && !this.geoid) return;
-    const height = p.height + (p.reference === "msl" ? this.geoid!(p.latitude,p.longitude) : 0);
-    return Cartesian3.fromDegrees(p.longitude,p.latitude,height);
-  }
-
   private targetLocationPosition(location: GroundPosition): Cartesian3 | undefined {
     if(!Number.isFinite(location.latitude)||!Number.isFinite(location.longitude)||Math.abs(location.latitude)>90||Math.abs(location.longitude)>180)return;
     if(location.height!==undefined)return this.worldPosition(location);
@@ -1071,98 +1050,8 @@ export class Scene {
   }
   resetSource(sourceId: string) { for (const [id,entry] of this.platforms) if (entry.data.sourceId === sourceId) this.removePlatform(id); }
 
-  async configureMap(config: MapConfig) {
-    if (this.destroyed) return;
-    const generation = ++this.mapGeneration;
-    const current = () => !this.destroyed && generation === this.mapGeneration;
-    const refresh = () => {
-      this.targets?.invalidateSurface();
-      for (const entry of this.platforms.values()) {
-        entry.video?.refreshSurface();
-          this.syncHistory(entry,true);
-        this.render(entry);
-      }
-      this.viewer.scene.requestRender();
-    };
-    // Each call replaces the configuration. Remove online content immediately,
-    // including when switching offline while an earlier load is still pending.
-    if (this.osmBuildings) this.viewer.scene.primitives.remove(this.osmBuildings);
-    this.osmBuildings = undefined;
-    if (this.googlePhotorealistic) this.viewer.scene.primitives.remove(this.googlePhotorealistic);
-    this.googlePhotorealistic = undefined;
-    this.viewer.scene.globe.show = true;
-    this.viewer.terrainProvider = new EllipsoidTerrainProvider();
-    this.viewer.imageryLayers.removeAll();
-    refresh();
-    const ion = config.offline ? undefined : config.ion;
-    const accessToken = ion?.accessToken?.trim();
-    const requested = ion && (ion.worldTerrain || ion.osmBuildings || ion.bingAerial || ion.googlePhotorealistic);
-    if (requested && !accessToken) this.error("A Cesium ion access token is required for online map content.");
-    const online = accessToken ? ion : undefined;
-    const report = (message: string) => { if (current()) this.error(message); };
-    // Keep independent services usable if another service is unavailable.
-    await Promise.all([
-      (async () => {
-        try {
-          const url = config.terrainUrl || (online?.worldTerrain
-            ? await IonResource.fromAssetId(1, {accessToken}) : undefined);
-          if (!url || !current()) return;
-          const terrain = await CesiumTerrainProvider.fromUrl(url);
-          if (!current()) return;
-          terrain.errorEvent.addEventListener(() => report("Terrain tile unavailable."));
-          this.viewer.terrainProvider = terrain;
-          refresh();
-        } catch { report("Terrain could not load. Check the URL or ion token and asset access. Using the ellipsoid globe."); }
-      })(),
-      (async () => {
-        try {
-          const provider = config.imageryUrl
-            ? new UrlTemplateImageryProvider({url:config.imageryScheme==="tms" ? config.imageryUrl.replaceAll("{y}","{reverseY}") : config.imageryUrl,credit:config.imageryAttribution,maximumLevel:config.imageryMaxLevel??19,
-              tilingScheme:config.imageryProjection==="geographic"?new GeographicTilingScheme():new WebMercatorTilingScheme()})
-            : online?.bingAerial ? await IonImageryProvider.fromAssetId(IonWorldImageryStyle.AERIAL, {accessToken}) : undefined;
-          if (!provider || !current()) return;
-          provider.errorEvent.addEventListener(() => report("Imagery tile unavailable."));
-          this.viewer.imageryLayers.addImageryProvider(provider);
-          this.viewer.scene.requestRender();
-        } catch { report("Imagery could not load. Check the URL or ion token and asset access."); }
-      })(),
-      (async () => {
-        if (!online?.osmBuildings) return;
-        try {
-          const resource = await IonResource.fromAssetId(96188, {accessToken});
-          if (!current()) return;
-          const buildings = await Cesium3DTileset.fromUrl(resource);
-          if (!current()) { buildings.destroy(); return; }
-          buildings.tileFailed.addEventListener(() => report("OSM Buildings tile unavailable."));
-          this.osmBuildings = this.viewer.scene.primitives.add(buildings);
-          buildings.show = !this.googlePhotorealistic;
-          this.viewer.scene.requestRender();
-        } catch { report("OSM Buildings could not load. Check the ion token and asset access."); }
-      })(),
-      (async () => {
-        if (!online?.googlePhotorealistic) return;
-        try {
-          // Resolve with this scene's token; the convenience factory uses a
-          // global token/cache. The viewer has no geocoder.
-          const resource = await IonResource.fromAssetId(2275207, {accessToken});
-          if (!current()) return;
-          const tiles = await Cesium3DTileset.fromUrl(resource, {enableCollision:true});
-          if (!current()) { tiles.destroy(); return; }
-          tiles.tileFailed.addEventListener(() => report("Google Photorealistic 3D tile unavailable."));
-          this.googlePhotorealistic = this.viewer.scene.primitives.add(tiles);
-          // Google includes its own ground mesh. Preserve the globe object
-          // for existing geometry calculations and later map restoration.
-          this.viewer.scene.globe.show = false;
-          if (this.osmBuildings) this.osmBuildings.show = false;
-          this.viewer.scene.requestRender();
-        } catch { report("Google Photorealistic 3D Tiles could not load. Enable the Google asset in Cesium ion and check your token's access. Keeping the configured map."); }
-      })(),
-    ]);
-  }
-
   destroy() {
     if (this.destroyed) return;
-    this.destroyed = true; ++this.mapGeneration;
     this.viewer.canvas.removeEventListener("wheel", this.sensorWheel);
     this.removeCameraListener(); this.removeSelectionListener(); this.removeTerrainListener(); this.removePrimitiveListener();
     this.modelChecks.clear();
@@ -1174,6 +1063,6 @@ export class Scene {
       entry.history?.destroy();
       entry.overlay?.destroy();
     }
-    this.platforms.clear(); this.viewer.destroy();
+    this.platforms.clear(); super.destroy();
   }
 }

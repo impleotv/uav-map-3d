@@ -72,3 +72,10 @@
 
 .uav3d-tabs:has([id$="-registration-tab"]) { flex-wrap:wrap; }
 .uav3d-registration-editor input[type=color] { min-height:38px; }
+
+.uav3d-pilot-editor fieldset {margin:0 0 20px; min-width:0}
+.uav3d-pilot-editor legend {font-weight:600; padding:0 0 10px}
+.uav3d-pilot-editor fieldset .uav3d-check {grid-column:auto}
+.uav3d-pilot-editor input[type=color] {height:36px; padding:3px}
+.uav3d-pilot-editor .uav3d-pilot-presets {grid-column:1/-1; display:flex; gap:5px; flex-wrap:wrap}
+.uav3d-pilot-editor button[aria-pressed=true] {border-color:var(--uav3d-accent-color,#65c9ff)}

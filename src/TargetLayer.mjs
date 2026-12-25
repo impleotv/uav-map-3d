@@ -6,6 +6,9 @@ import {footprintProjection,placeTarget,targetSurfacePoints} from "./targetGeome
 import {smoothGroundGeometry,equalGroundGeometry} from "./groundMotion.mjs";
 import {defaultVmtiStyle} from "./vmtiStyle.mjs";
 
+// Picking may compile shaders and read pixels even if the pointer misses.
+const hoverDelayMs = 100;
+const cancelEvents = ["pointerleave","pointercancel","pointerdown","wheel"];
 const styleKeys = Object.keys(defaultVmtiStyle);
 export class TargetLayer {
   /** @param {import("cesium").Viewer} viewer
@@ -48,18 +51,29 @@ export class TargetLayer {
       this.tooltip.className="scene-target-tooltip";this.tooltip.hidden=true;
       Object.assign(this.tooltip.style,{position:"fixed",pointerEvents:"none",zIndex:"1000",background:"#14202fee",color:"white",padding:"6px 9px",borderRadius:"4px",font:"12px system-ui",maxWidth:"min(340px, 85vw)",whiteSpace:"pre-line",overflowWrap:"anywhere"});
       viewer.container.appendChild(this.tooltip);
-      this.move=event=>{
-        this.pointer={x:event.clientX,y:event.clientY};
-        if(this.hoverFrame)return;
-        this.hoverFrame=requestAnimationFrame(()=>{this.hoverFrame=0;this.hover();});
+      this.leave=()=>{
+        if(!this.pointer)return;
+        clearTimeout(this.hoverTimer);
+        this.pointer=null;this.hoverKey=null;this.geoHover=null;this.tooltip.hidden=true;
       };
-      this.leave=()=>{this.pointer=null;this.hoverKey=null;this.geoHover=null;this.tooltip.hidden=true;};
+      this.move=event=>{
+        if(event.buttons || event.pointerType==="touch" || !this.hasHoverTargets())return this.leave();
+        if(this.pointer?.x===event.clientX && this.pointer.y===event.clientY)return;
+        this.leave();
+        this.pointer={x:event.clientX,y:event.clientY};
+        this.hoverTimer=setTimeout(()=>this.hover(),hoverDelayMs);
+      };
       viewer.canvas.addEventListener("pointermove",this.move);
-      viewer.canvas.addEventListener("pointerleave",this.leave);
+      for(const type of cancelEvents)viewer.canvas.addEventListener(type,this.leave,{passive:true});
     }
   }
+  hasHoverTargets() {
+    return this.geoPlatforms.size>0 || (this.visible && this.items.size>0);
+  }
   pick(position) {
-    const top=this.viewer.scene.pick(position)?.id;
+    return this.resolvePick(position,this.viewer.scene.pick(position)?.id);
+  }
+  resolvePick(position,top) {
     // Prefer selectable detections and points over our translucent fills, vectors and rays.
     const diagnostic=diagnosticHit(top);
     if(this.geoPlatforms.size && !diagnostic?.point &&
@@ -71,10 +85,25 @@ export class TargetLayer {
     }
     return top;
   }
-  hover() {
-    if(!this.pointer||!this.tooltip)return;
-    const rect=this.viewer.canvas.getBoundingClientRect();
-    const detail=this.visible||this.geoPlatforms.size?this.pick(new Cartesian2(this.pointer.x-rect.left,this.pointer.y-rect.top)):null;
+  async hover() {
+    const pointer=this.pointer;
+    if(!pointer||!this.tooltip||!this.hasHoverTargets())return;
+    const {canvas,scene}=this.viewer,rect=canvas.getBoundingClientRect();
+    // Account for CSS scaling during resize. Tooltips use screen coordinates.
+    const position=new Cartesian2((pointer.x-rect.left)*(rect.width?canvas.clientWidth/rect.width:1),
+      (pointer.y-rect.top)*(rect.height?canvas.clientHeight/rect.height:1));
+    let detail;
+    try {
+      const top=(scene.pickAsync ? await scene.pickAsync(position) : scene.pick(position))?.id;
+      // Moving, leaving or destroying the layer invalidates this result.
+      if(this.pointer!==pointer||!this.hasHoverTargets())return;
+      detail=this.resolvePick(position,top);
+    } catch {
+      // A pending readback can time out or lose its WebGL context.
+      if(this.pointer===pointer)this.leave?.();
+      return;
+    }
+    if(detail?.vmti && (!this.visible || !this.items.has(detail.key)))return;
     this.geoHover=diagnosticHit(detail) || (this.visible && vmtiHit(detail)) ? detail:null;
     this.hoverKey=detail?.key??null;
     if(this.geoHover){this.refreshGeoTooltip();return;}
@@ -105,7 +134,7 @@ export class TargetLayer {
     if(this.visible===visible)return;
     this.visible=visible;this.lines.show=visible;this.points.show=visible;
     if(this.labels)this.labels.show=visible;
-    if(this.tooltip)this.tooltip.hidden=true;
+    this.leave?.();
     if(visible)for(const [id,state] of this.frames)this.draw(id,state);
     this.viewer.scene.requestRender();
   }
@@ -229,8 +258,11 @@ export class TargetLayer {
   destroy() {
     this.restoreClick?.();
     this.geoPlatforms.clear();
-    if(this.move){this.viewer.canvas.removeEventListener("pointermove",this.move);this.viewer.canvas.removeEventListener("pointerleave",this.leave);}
-    if(this.hoverFrame)cancelAnimationFrame(this.hoverFrame);
+    if(this.move){
+      this.leave();
+      this.viewer.canvas.removeEventListener("pointermove",this.move);
+      for(const type of cancelEvents)this.viewer.canvas.removeEventListener(type,this.leave);
+    }
     this.tooltip?.remove();this.frames.clear();this.items.clear();this.free=[];
     this.viewer.scene.primitives.remove(this.lines);this.viewer.scene.primitives.remove(this.points);
     if(this.labels)this.viewer.scene.primitives.remove(this.labels);

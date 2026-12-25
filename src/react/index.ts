@@ -10,3 +10,5 @@ export const ModelPreview = lazy(() => import("./ModelPreview.js"));
 export type {PresentationAsset, PresentationDraft, PresentationEditorProps, ModelPreviewProps} from "./types.js";
 export {GeoRegistrationEditor} from "./GeoRegistrationEditor.js";
 export type {GeoRegistrationEditorProps} from "./types.js";
+export {PilotViewEditor} from "./PilotViewEditor.js";
+export type {PilotViewEditorProps} from "./types.js";

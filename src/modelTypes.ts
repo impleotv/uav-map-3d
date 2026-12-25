@@ -3,6 +3,7 @@ export type PresentationPreset = "uav" | "helicopter" | "quadcopter" | "camera";
 export type PresentationAttitude = {heading:number; pitch:number; roll:number};
 export type PresentationPosition = {latitude:number; longitude:number; height:number; reference?:"ellipsoid"|"msl"};
 export type PresentationModel = {
+  pilot?: import("./pilotSettings.js").PilotConfig;
   showVmtiTargets?:boolean;
   showVmtiId?:boolean;
   showTarget?:boolean;
@@ -24,7 +25,8 @@ export type PresentationModel = {
 
 type NumericDraft<T> = {[K in keyof T]: T[K] extends number ? number | "" : T[K]};
 /** Empty numeric fields are valid while editing; validate before saving/rendering. */
-export type PresentationDraft = Omit<NumericDraft<PresentationModel>, "fixedPosition" | "fixedAttitude" | "frustum" | "targetStyle" | "vmtiStyle"> & {
+export type PresentationDraft = Omit<NumericDraft<PresentationModel>, "fixedPosition" | "fixedAttitude" | "frustum" | "targetStyle" | "vmtiStyle" | "pilot"> & {
+  pilot?: import("./pilotSettings.js").PilotDraft;
   frustum?:{rays?:Partial<NumericDraft<import("./types.js").LineStyle>>; groundOutline?:Partial<NumericDraft<import("./types.js").LineStyle>>};
   targetStyle?:Partial<NumericDraft<import("./types.js").TargetStyle>>;
   vmtiStyle?:Partial<NumericDraft<import("./types.js").VmtiStyle>>;

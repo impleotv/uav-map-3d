@@ -16,6 +16,51 @@ Apply initial display settings after the platform and its geographic data
 exist. Reapply saved preferences on a new lifetime. Reapplying defaults on
 every packet would overwrite user choices.
 
+## Pilot View integration
+
+Feed the [aircraft camera](RENDERER.md#pilot-view) the selected platform
+from the same presentation snapshot used by the 3D map. The view can also
+run on its own. Mount it inside a sized picture-in-picture element or a
+separate window. Each surface owns its own viewer and graphics context.
+
+```ts
+import type {MapConfig} from "@impleotv-pm/uav-map-3d";
+import {PilotView} from "@impleotv-pm/uav-map-3d/pilot";
+import "@impleotv-pm/uav-map-3d/styles.css";
+
+export function openPilot(container: HTMLElement, map: MapConfig) {
+  const pilot = new PilotView(container, {
+    assetBaseUrl: new URL("scene/", document.baseURI).href,
+    cesiumBaseUrl: new URL("cesium/", document.baseURI).href,
+    targetFrameRate: 30,
+    config: {lens: {focalLength: 24}, hud: {template: "minimal", opacity: 0.9}},
+    onError: console.error,
+  });
+  void pilot.configureMap(map);
+  pilot.setSample({
+    id: "survey/stream-1/258", generation: "1", timestamp: "1234567890",
+    timing: "display",
+    position: {latitude: 46.4, longitude: 7.1, height: 3800, reference: "ellipsoid"},
+    attitude: {heading: 4, pitch: -6, roll: 12},
+    motion: {groundSpeed: 52, verticalSpeed: 1.5},
+  });
+  return pilot;
+}
+```
+
+The host owns source selection and playback. Bind the live ID to a source,
+stream instance and PID. Resolve follow or lock before calling `setSample`.
+On removal, call `resetSource()`. Supply a new generation on restart and
+flag the first sample after a seek with `discontinuity: true`. Use an
+interpolated display snapshot when available, respecting empty arrays and
+field expiry. Use `timing: "raw"` only for unfiltered measurements. No
+decoded video frames, sensor geometry or model files are required.
+
+Apply committed provider settings with `configureMap` on each open view.
+Lens and HUD edits use `configure` and leave providers intact. Suspend hidden
+surfaces, resume on visibility and call `destroy()` on unmount. Keep a clear
+synthetic-view label in the host, including when the HUD is hidden.
+
 ## Decoded metadata integration
 
 The host decodes binary KLV, reconstructs Report-on-Change data, synchronizes

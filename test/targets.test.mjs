@@ -203,3 +203,88 @@ test("per-source target frames with matching IDs redraw independently while paus
     assert.equal(scene.getVmtiSourceState(platform.id),undefined);
     assert.equal(scene.targetStats.active,0);
 });
+
+function hoverFixture(t) {
+  t.mock.timers.enable({apis:["setTimeout"]});
+  const {window}=new JSDOM("<div><canvas></canvas></div>");
+  globalThis.document=window.document;
+  globalThis.window=window;
+  const canvas=document.querySelector("canvas");
+  Object.defineProperties(canvas,{clientWidth:{value:300},clientHeight:{value:150}});
+  const viewer={canvas,container:canvas.parentElement,scene:{primitives:new PrimitiveCollection(),requestRender(){}}};
+  canvas.getBoundingClientRect=()=>({left:20,top:10,width:600,height:300});
+  const layer=new TargetLayer(viewer);
+  const move=(x,buttons=0)=>canvas.dispatchEvent(new window.MouseEvent("pointermove",{clientX:x,clientY:50,buttons}));
+  t.after(()=>{
+    if(layer.tooltip.isConnected)layer.destroy();
+    delete globalThis.document;delete globalThis.window;window.close();
+  });
+  return {layer,move,canvas,scene:viewer.scene};
+}
+
+test("hover skips empty scenes and drags, waits for a stationary pointer and cancels pending work",t=>{
+  const {layer,move,canvas,scene}=hoverFixture(t);
+  const calls=[];
+  scene.pick=p=>{calls.push(p);};
+  move(50);t.mock.timers.tick(150);
+  layer.setGeoTargets("platform",true);
+  move(60,1);t.mock.timers.tick(150);
+  move(70);t.mock.timers.tick(80);
+  move(80);t.mock.timers.tick(80);
+  assert.equal(calls.length,0);
+  t.mock.timers.tick(20);
+  assert.deepEqual([calls[0].x,calls[0].y],[30,20]);
+  move(80);t.mock.timers.tick(150);
+  for(const type of ["pointerdown","wheel","pointerleave","pointercancel"]){
+    move(100);canvas.dispatchEvent(new window.Event(type));t.mock.timers.tick(150);
+  }
+  move(120);layer.setGeoTargets("platform",false);t.mock.timers.tick(150);
+  assert.equal(calls.length,1);
+  layer.setGeoTargets("platform",true);
+  move(140);layer.destroy();move(160);t.mock.timers.tick(150);
+  assert.equal(calls.length,1);
+});
+
+test("hover discards stale asynchronous results while clicks keep synchronous picking",async t=>{
+  const {layer,move,canvas,scene}=hoverFixture(t);
+  const detail={vmti:true,key:"target",targetId:1,source:"camera",description:"box"};
+  layer.items.set(detail.key,{});
+  const pending=[];
+  scene.pickAsync=()=>new Promise(resolve=>pending.push(resolve));
+  scene.pick=()=>({id:detail});
+  move(50);t.mock.timers.tick(100);
+  assert.equal(layer.pick({x:0,y:0}),detail);
+  move(60);t.mock.timers.tick(100);
+  pending[0]({id:detail});await Promise.resolve();
+  assert.equal(layer.tooltip.hidden,true);
+  pending[1]({id:detail});await Promise.resolve();
+  assert.match(layer.tooltip.textContent,/Target 1/);
+  assert.equal(layer.tooltip.hidden,false);
+  move(70);t.mock.timers.tick(100);
+  canvas.dispatchEvent(new window.Event("pointerleave"));
+  pending[2]({id:detail});await Promise.resolve();
+  assert.equal(layer.tooltip.hidden,true);
+  move(90);t.mock.timers.tick(100);
+  layer.destroy();
+  pending[3]({id:detail});await Promise.resolve();
+  assert.equal(layer.tooltip.hidden,true);
+});
+
+test("hover recovers after a failed readback and still resolves overlapping geography",async t=>{
+  const {layer,move,scene}=hoverFixture(t);
+  layer.setGeoTargets("platform",true);
+  let attempts=0,drills=0;
+  scene.pickAsync=async ()=>{
+    if(++attempts===1)throw new Error("Async Picking Request Timeout");
+    return {id:{id:"p:graphic:geo-overlay"}};
+  };
+  scene.drillPick=(_,limit)=>{drills++;assert.equal(limit,12);return [];};
+  move(55);t.mock.timers.tick(100);await Promise.resolve();
+  assert.equal(layer.tooltip.hidden,true);
+  move(55);t.mock.timers.tick(100);await Promise.resolve();
+  assert.equal(attempts,2);
+  assert.equal(drills,1);
+  move(75);t.mock.timers.tick(100);layer.setGeoTargets("platform",false);
+  await Promise.resolve();
+  assert.equal(drills,1);
+});

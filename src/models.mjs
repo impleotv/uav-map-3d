@@ -1,3 +1,5 @@
+import {resolvePilotSettings, validatePilotSettings} from "./pilotSettings.js";
+export * from "./pilotSettings.js";
 import {defaultFrustumStyle, normalizeFrustumStyle} from "./frustumStyle.mjs";
 import {defaultTargetStyle, normalizeTargetStyle} from "./targetStyle.mjs";
 import {defaultVmtiStyle, normalizeVmtiStyle} from "./vmtiStyle.mjs";
@@ -15,7 +17,8 @@ export function presentationName(config, fallback) {
 export function resolvePresentation(...layers) {
   const result={...presentationDefaults,showVmtiTargets:true,showVmtiId:false,showTarget:true,targetStyle:{...defaultTargetStyle},vmtiStyle:{...defaultVmtiStyle},frustum:{rays:{...defaultFrustumStyle.rays},groundOutline:{...defaultFrustumStyle.groundOutline}}};
   for(const layer of layers.filter(Boolean)) {
-    const {frustum,targetStyle,vmtiStyle,...fields}=layer;
+    const {frustum,targetStyle,vmtiStyle,pilot,...fields}=layer;
+    if (pilot !== undefined) result.pilot = resolvePilotSettings(result.pilot, pilot);
     Object.assign(result,Object.fromEntries(Object.entries(fields).filter(([,value])=>value!==undefined)));
     Object.assign(result.targetStyle,targetStyle);
     Object.assign(result.vmtiStyle,vmtiStyle);
@@ -25,6 +28,9 @@ export function resolvePresentation(...layers) {
 }
 
 export function presentationError(value) {
+  if (value.pilot !== undefined) {
+    try {validatePilotSettings(resolvePilotSettings(value.pilot));} catch(error) {return error.message;}
+  }
   if(value.showVmtiTargets!==undefined&&typeof value.showVmtiTargets!=="boolean")return "Target visibility must be a boolean.";
   if(value.showVmtiId!==undefined&&typeof value.showVmtiId!=="boolean")return "Show VMTI ID must be a boolean.";
   if(value.showTarget!==undefined&&typeof value.showTarget!=="boolean")return "Show Target must be a boolean.";
