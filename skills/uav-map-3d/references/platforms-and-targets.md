@@ -77,6 +77,12 @@ playback; renderer interpolation does not replace the host's clock.
 Camera modes are `orbit`, `follow`, and `sensor`. Select a platform before following
 it. Sensor mode needs valid sensor geometry; `zoomSensor(factor)` and
 `resetSensorZoom()` change view zoom without changing telemetry or footprints.
+For a synthetic view along the aircraft body axis, mount [Pilot View](pilot.md)
+in its own container. The map can keep its current camera mode.
+
+Let the renderer pick targets after the pointer rests for 100 ms. Dragging,
+scrolling and leaving the canvas cancel hover. Test click selection separately
+and subscribe once, through the callback or the corresponding DOM event.
 
 `configureModel(id, config)` applies presentation. Use `/models` defaults and
 validation instead of rebuilding defaults. In versions supporting per-platform

@@ -83,8 +83,9 @@ before retrying; do not publish a second tarball under the same version.
 ## Skills
 
 The [uav-map-3d skill](skills/uav-map-3d/SKILL.md) guides a coding agent through
-asset hosting, telemetry, decoded amendments, registration, VMTI, history and
-React integration. Install the [library and Cesium](README.md#install) separately.
+asset hosting, telemetry, [Pilot View](skills/uav-map-3d/references/pilot.md),
+decoded amendments, registration, VMTI, history and React integration.
+Install the [library and Cesium](README.md#install) separately.
 
 ### Install the bundled skill
 

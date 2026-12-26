@@ -112,6 +112,34 @@ editors do not own this host scene or its playback.
   crosshair and dashed line; the VMTI tab controls detection targets. Validate
   drafts before saving, including Target fields on an inactive tab.
 
+## Pilot settings
+
+Use `PilotViewEditor` alone or in `PresentationEditor.extraTabs`. The host
+owns the draft, preview, persistence and cancel action. The form can run
+without a mounted [Pilot View](pilot.md).
+
+```tsx
+import {PilotViewEditor} from "@impleotv-pm/uav-map-3d/react";
+import {pilotError, type PilotDraft} from "@impleotv-pm/uav-map-3d/models";
+
+export function PilotSettings({draft, change}: {
+  draft: PilotDraft;
+  change: (next: PilotDraft) => void;
+}) {
+  const error = pilotError(draft);
+  return <>
+    <PilotViewEditor value={draft} onChange={change} />
+    {error && <p role="alert">{error}</p>}
+  </>;
+}
+```
+
+Allow empty numeric fields while editing. Block preview and save while
+`pilotError` returns a message. Persist only the edited layer's overrides.
+For valid runtime values call `view.configure(resolvePilotSettings(defaults,
+source, pid))`. Later layers override individual fields, including zero and
+false. Remove a layer to reset it. Reapply saved settings on Cancel.
+
 ## Live registration controls
 
 Enable [comparison](geography.md) once for the active platform. This controlled

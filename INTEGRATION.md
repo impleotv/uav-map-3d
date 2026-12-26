@@ -36,7 +36,7 @@ export function openPilot(container: HTMLElement, map: MapConfig) {
     config: {lens: {focalLength: 24}, hud: {template: "minimal", opacity: 0.9}},
     onError: console.error,
   });
-  void pilot.configureMap(map);
+  void pilot.configureMap(map).catch(console.error);
   pilot.setSample({
     id: "survey/stream-1/258", generation: "1", timestamp: "1234567890",
     timing: "display",
@@ -56,10 +56,75 @@ interpolated display snapshot when available, respecting empty arrays and
 field expiry. Use `timing: "raw"` only for unfiltered measurements. No
 decoded video frames, sensor geometry or model files are required.
 
-Apply committed provider settings with `configureMap` on each open view.
-Lens and HUD edits use `configure` and leave providers intact. Suspend hidden
-surfaces, resume on visibility and call `destroy()` on unmount. Keep a clear
-synthetic-view label in the host, including when the HUD is hidden.
+### Synchronize the HUD with playback
+
+Send one complete sample per displayed pose. Preserve the timestamp as a
+string or use `null` when unavailable. Use `paused: true` for a pause or a
+single step. Use `stale: true` to hold the last view and hide its instruments
+until fresh telemetry arrives. Clear any host velocity history on a source
+change, seek, loop or rate change.
+
+Report speed and velocity in m/s in `motion`. Put estimates for the same
+source and timestamp in `calculatedMotion`. For the flight path marker,
+supply north and east velocity together with vertical speed (positive up).
+In auto mode the HUD marks estimated ground speed and climb rate with ≈.
+See [instrument settings](RENDERER.md#optics-and-instruments) for source
+selection, units and altitude references. If showing other aircraft, call
+`setTraffic` after `setSample` because a new identity clears traffic.
+
+### Share map and pilot settings
+
+Apply the complete saved `MapConfig` to each open `Scene` and `PilotView`
+with `configureMap` when providers change. A host with a shared base-layer
+picker can notify each surface after saving, then reload its settings.
+Apply lighting directly to each viewer. Rebuilding providers for a lighting
+or instrument edit interrupts tile loading.
+
+Keep sparse settings per scope. The [React editor](REACT.md#pilot-view-settings)
+can edit one layer at a time. Validate the draft with `pilotError` before
+preview or save. `configure` replaces the current pilot settings, so pass the
+resolved result on every edit and reapply the saved layers on Cancel.
+
+```ts
+import {resolvePilotSettings, type PilotConfig, type PilotView}
+  from "@impleotv-pm/uav-map-3d/pilot";
+
+export function applyPilotSettings(view: PilotView, defaults: PilotConfig,
+  source?: PilotConfig, pid?: PilotConfig) {
+  view.configure(resolvePilotSettings(defaults, source, pid));
+}
+```
+
+Keep temporary wheel zoom separate from the saved lens. Use `onZoom` to
+record the factor and `setZoom` to restore it when switching surfaces.
+Avoid echoing an unchanged factor back into the callback.
+
+### Size and dispose of each surface
+
+Call `resize()` after the viewport changes size. Call `suspend()` while hidden
+and `resume()` when visible. Stop host callbacks, disconnect resize observers
+and call `destroy()` on unmount. Keep a clear synthetic-view label in the host,
+including when the HUD is hidden.
+
+Scope credit styling to the host wrapper around each viewer. For example,
+apply `flight-surface` to the map and both pilot layouts and add `pip` to
+the compact layout. These selectors target the Cesium 1.148.1 widget DOM.
+
+```css
+.flight-surface .cesium-viewer .cesium-widget-credits {
+  font-size: var(--credit-size, 9px);
+}
+.flight-surface.pip { --credit-size: 8px; }
+.flight-surface .cesium-credit-logoContainer img {
+  display: block;
+  max-width: 72px;
+  height: auto;
+}
+```
+
+Check the smallest supported size with provider content loaded. Allow
+credits to wrap, keep all links readable and clickable, and exclude them
+from host drag gestures. Recheck after a Cesium upgrade.
 
 ## Decoded metadata integration
 
@@ -226,6 +291,11 @@ from the package root and filter by `platformId`.
 Use the two registration events for settings and branch descriptors. They
 can stay silent as coordinates move. Read current positions on the host's
 frame clock. Match selections by platform, branch and target or point ID.
+
+For target tooltips, let the pointer rest over the canvas. The renderer
+delays hover picking for 100 ms and discards pending results when the
+pointer moves or leaves. Avoid a second pick on every pointer move.
+Click selection works independently of the tooltip.
 
 | Question | Getter |
 | --- | --- |

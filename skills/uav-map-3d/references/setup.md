@@ -73,6 +73,8 @@ CSS, JSON, and WASM with appropriate MIME types, and retain third-party notices.
 - The package root exports `Scene`, `DecodedGeoResolver`, input, history,
   geographic and event types and frustum, target and VMTI style helpers.
 - `/geo-core` provides the shared decoded resolver without loading Cesium.
+- `/pilot` exports [Pilot View](pilot.md), its sample types, optics helpers
+  and settings. Use `/models` for settings alone without loading Cesium.
 - `/models`: model presets, defaults, validation, and presentation resolution;
   this entry does not load Cesium.
 - `/orientation`: model orientation helper for host-owned Cesium previews.

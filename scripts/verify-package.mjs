@@ -22,7 +22,7 @@ const [packed]=JSON.parse(run(npm,["pack","--json","--pack-destination",consumer
 const names=new Set(packed.files.map(file=>file.path));
 const skillRoot="skills/uav-map-3d";
 const guides=["README.md","INTEGRATION.md","RENDERER.md","REACT.md","HOWTO.md"];
-const skillDocs=["SKILL.md","references/setup.md","references/platforms-and-targets.md",
+const skillDocs=["SKILL.md","references/setup.md","references/platforms-and-targets.md","references/pilot.md",
   "references/geography.md","references/history.md","references/map-configuration.md","references/react.md"];
 const bundledDocs=[...guides,...skillDocs.map(name=>`${skillRoot}/${name}`)];
 for(const name of bundledDocs)
