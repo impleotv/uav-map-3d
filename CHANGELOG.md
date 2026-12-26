@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.13.0](https://github.com/impleotv/uav-map-3d/compare/v0.12.0...v0.13.0) (2026-12-26)
+
+### Features
+
+* Add Cesium Pilot View with a configurable flight HUD and optimize map picking ([6ce828c](https://github.com/impleotv/uav-map-3d/commit/6ce828c68d19d7ac30189207570811323c3e8baa))
+
+### Documentation
+
+* cover Pilot View playback, HUD settings and credit sizing in the integration guide and skill ([9a929fb](https://github.com/impleotv/uav-map-3d/commit/9a929fb41a7cc646a7fffcb8072c51fd3282c6f5))
+
 ## [0.12.0](https://github.com/impleotv/uav-map-3d/compare/v0.11.0...v0.12.0) (2026-12-18)
 
 ### Features
