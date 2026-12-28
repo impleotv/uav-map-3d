@@ -49,7 +49,7 @@ export type ModelConfig = import("./modelTypes.js").PresentationModel;
 export type MapConfig = {
   /** Optional online content. Disabled unless explicitly selected; offline overrides it. */
   ion?: {
-    accessToken: string;
+    accessToken?: string;
     worldTerrain?: boolean;
     osmBuildings?: boolean;
     bingAerial?: boolean;

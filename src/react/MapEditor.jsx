@@ -23,28 +23,29 @@ export function mapConfigError(value) {
 }
 
 /** @param {import("./types.js").MapEditorProps} props */
-export function MapEditor({value,onChange,busy=false,error=""}) {
+export function MapEditor({value,onChange,busy=false,error="",onManageToken}) {
   const tokenId=useId();
   const updateIon=patch=>{
-    const ion={accessToken:"",...value.ion,...patch};
+    const ion={...value.ion,...patch};
+    if(onManageToken)delete ion.accessToken;
     if(patch.accessToken!==undefined&&!patch.accessToken.trim())Object.assign(ion,{worldTerrain:false,osmBuildings:false,bingAerial:false,googlePhotorealistic:false});
     onChange({...value,ion});
   };
-  const message=error||mapConfigError(value);
+  const message=error||(!onManageToken&&mapConfigError(value));
   return <details className="uav3d-editor uav3d-map-editor" aria-label="Map content" open>
     <summary>Map content</summary>
     <fieldset disabled={busy}>
       <label className="uav3d-check"><input type="checkbox" checked={!!value.offline} onChange={e=>onChange({...value,offline:e.target.checked})}/>Offline mode</label>
       <p className="uav3d-map-help">Optional online layers require your own Cesium ion token. Leave them unchecked to use the existing map sources.</p>
-      <div className="uav3d-map-token">
+      {onManageToken ? <button type="button" onClick={onManageToken}>Manage Cesium ion tokens</button> : <div className="uav3d-map-token">
         <label htmlFor={tokenId}>Cesium ion access token</label>
         <TokenRemoval disabled={busy||!value.ion?.accessToken} onRemove={()=>updateIon({accessToken:"",worldTerrain:false,osmBuildings:false,bingAerial:false,googlePhotorealistic:false})}/>
         <input id={tokenId} type="password" autoComplete="off" spellCheck={false} disabled={!!value.offline} value={value.ion?.accessToken??""} onChange={e=>updateIon({accessToken:e.target.value})} placeholder="Paste your token" aria-invalid={!!mapConfigError(value)}/>
-      </div>
+      </div>}
       {[["worldTerrain","Cesium World Terrain",!!value.terrainUrl],["osmBuildings","Cesium OSM Buildings",false],["bingAerial","Bing Maps Aerial imagery",!!value.imageryUrl],["googlePhotorealistic","Google Photorealistic 3D Tiles",false]].map(([key,label,overridden])=>{
         const reason=value.offline?"Turn off Offline mode to use online layers."
           :overridden?"Clear the custom source to use this layer."
-          :!value.ion?.accessToken?.trim()?"Enter a Cesium ion access token to enable this layer.":undefined;
+          :!onManageToken&&!value.ion?.accessToken?.trim()?"Enter a Cesium ion access token to enable this layer.":undefined;
         return <label className="uav3d-check" key={key} tabIndex={reason?0:undefined} data-layer-hint={reason} aria-description={reason}>
           <input type="checkbox" checked={!!value.ion?.[key]} disabled={!!reason} onChange={e=>updateIon({[key]:e.target.checked})}/>
           {label}{overridden&&" (custom URL takes precedence)"}

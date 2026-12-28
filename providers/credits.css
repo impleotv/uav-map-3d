@@ -1,0 +1,20 @@
+.cesium-widget-credits.impleo-credits {
+  display: flex !important;
+  align-items: center;
+  gap: 3px 6px;
+  flex-wrap: wrap;
+  max-width: 100%;
+  overflow: visible;
+  text-shadow: 0 1px 2px #000;
+}
+.impleo-credits .stview-map-logo {
+  width: 60px;
+  height: auto;
+  margin-right: auto;
+}
+.impleo-credits .cesium-credit-logoContainer {
+  margin-left: auto;
+}
+.impleo-credits .cesium-credit-textContainer {
+  white-space: normal;
+}

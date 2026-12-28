@@ -1,7 +1,7 @@
 import {
   Viewer, Color, Cartesian3, buildModuleUrl, EllipsoidTerrainProvider, CesiumTerrainProvider,
   GeographicTilingScheme, WebMercatorTilingScheme, UrlTemplateImageryProvider, Cesium3DTileset,
-  IonResource, IonImageryProvider, IonWorldImageryStyle,
+  Ion, IonResource, IonImageryProvider, IonWorldImageryStyle,
 } from "cesium";
 import { readGeoidGrid } from "./geoid.mjs";
 import type { GroundPosition, MapConfig, SceneOptions } from "./types.js";
@@ -19,6 +19,7 @@ export abstract class CesiumEnvironment<T extends EnvironmentOptions> {
 
   protected constructor(container: HTMLElement, protected readonly options: T, selectionIndicator: boolean) {
     (buildModuleUrl as typeof buildModuleUrl & {setBaseUrl(url: string): void}).setBaseUrl(options.cesiumBaseUrl);
+    Ion.defaultAccessToken = "";
     this.viewer = new Viewer(container, {
       baseLayer: false, baseLayerPicker: false, geocoder: false, animation: false,
       timeline: false, homeButton: false, navigationHelpButton: false,
@@ -95,6 +96,15 @@ export abstract class CesiumEnvironment<T extends EnvironmentOptions> {
               tilingScheme:config.imageryProjection==="geographic"?new GeographicTilingScheme():new WebMercatorTilingScheme()})
             : online?.bingAerial ? await IonImageryProvider.fromAssetId(IonWorldImageryStyle.AERIAL, {accessToken}) : undefined;
           if (!provider || !current()) return;
+          if (provider.credit) provider.credit.showOnScreen = true;
+          if (online?.bingAerial && !config.imageryUrl && provider.getTileCredits) {
+            const tileCredits = provider.getTileCredits.bind(provider);
+            provider.getTileCredits = (x,y,z) => {
+              const credits = tileCredits(x,y,z);
+              for (const credit of credits ?? []) credit.showOnScreen = true;
+              return credits;
+            };
+          }
           provider.errorEvent.addEventListener(() => report("Imagery tile unavailable."));
           this.viewer.imageryLayers.addImageryProvider(provider);
           this.viewer.scene.requestRender();
@@ -105,7 +115,7 @@ export abstract class CesiumEnvironment<T extends EnvironmentOptions> {
         try {
           const resource = await IonResource.fromAssetId(96188, {accessToken});
           if (!current()) return;
-          const buildings = await Cesium3DTileset.fromUrl(resource);
+          const buildings = await Cesium3DTileset.fromUrl(resource,{showCreditsOnScreen:true});
           if (!current()) { buildings.destroy(); return; }
           buildings.tileFailed.addEventListener(() => report("OSM Buildings tile unavailable."));
           this.osmBuildings = this.viewer.scene.primitives.add(buildings);
@@ -120,7 +130,7 @@ export abstract class CesiumEnvironment<T extends EnvironmentOptions> {
           // global token/cache. The viewer has no geocoder.
           const resource = await IonResource.fromAssetId(2275207, {accessToken});
           if (!current()) return;
-          const tiles = await Cesium3DTileset.fromUrl(resource, {enableCollision:true});
+          const tiles = await Cesium3DTileset.fromUrl(resource, {enableCollision:true,showCreditsOnScreen:true});
           if (!current()) { tiles.destroy(); return; }
           tiles.tileFailed.addEventListener(() => report("Google Photorealistic 3D tile unavailable."));
           this.googlePhotorealistic = this.viewer.scene.primitives.add(tiles);

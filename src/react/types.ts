@@ -4,6 +4,7 @@ import type {PresentationDraft} from "../modelTypes.js";
 import type {MapConfig} from "../types.js";
 
 export type MapEditorProps = {
+  onManageToken?: () => void;
   value: MapConfig;
   onChange: (value:MapConfig) => void;
   busy?: boolean;
@@ -78,13 +79,15 @@ export type PresentationPanelProps = {
   onClose: ()=>void;
 };
 export type SceneConfigDraft = Omit<MapConfig,"imageryMaxLevel"> & {
-  imageryMode?: "satellite" | "map" | "custom" | "bing";
+  imageryMode?: "auto" | "earth" | "satellite" | "map" | "custom" | "bing";
   terrainAssetId?: string;
   imageryAssetId?: string;
   imageryExtension?: string;
   imageryMaxLevel?: number | "";
 };
 export type SceneConfigEditorProps = {
+  /** Hosts resolve credentials and provide Automatic and Open Earth. */
+  onManageToken?: () => void;
   value: SceneConfigDraft;
   onChange: (value:SceneConfigDraft)=>void;
   assets?: {id:string;name:string;kind:string}[];

@@ -39,6 +39,12 @@ export function uavMap3dAssets({scenePath = "scene", cesiumPath = "cesium"} = {}
   let base = "/";
   return {
     name:"uav-map-3d-assets",
+    async load(id) {
+      if (!id.replaceAll("\\","/").endsWith("/@cesium/engine/Source/Core/Ion.js")) return null;
+      const {readFile} = await import("node:fs/promises");
+      const code = await readFile(id,"utf8");
+      return code.replace(/const defaultAccessToken\s*=\s*"[^"]+";/, 'const defaultAccessToken = "";');
+    },
     configResolved(config) {base = config.base === "./" || config.base === "" ? "/" : config.base;},
     configureServer(server) {
       server.middlewares.use((req,res,next) => {

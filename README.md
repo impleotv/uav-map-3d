@@ -289,6 +289,12 @@ keep native `targetFrame` rendering. Pass `{ vmti: null }` to restore it later.
 See [geographic VMTI](RENDERER.md#geographic-vmti) for visibility and selection
 behavior.
 
+## Host-managed providers
+
+Use `onManageToken` in the React map editors for host-managed credentials. The `providers` export includes the application editor, credential client and abortable surface adapter. Bind the host with `connectIon` before calling `applySurface`. Supply a per-view endpoint, abort signal and Open Earth installer. Keep token values out of saved drafts. Automatic resolves an explicitly authorized token for Bing and World Terrain or falls back to Open Earth. The host supplies local data, branding artwork, the bounded raster proxy and user consent.
+
+The applications retain synchronized source copies under `src/ion` for compatibility with the published 0.13.0 package. From this checkout, run `node scripts/sync-providers.mjs` to compare them or add `--write` after editing the canonical files. Coordinate the dependency update after publishing a new renderer version.
+
 ## Optional Cesium online content
 
 Pass a Cesium ion token with access to the selected assets:
@@ -311,7 +317,7 @@ All four options default to off and can be selected independently. Each call
 replaces the map configuration. Custom `terrainUrl` and `imageryUrl` take
 precedence over the corresponding ion options. `offline: true` suppresses ion
 content; the host must ensure any explicit URLs point to local resources.
-Tokens are passed per scene without changing Cesium's global token. Use a
+The viewer disables the evaluation token. Pass authorized credentials per scene. Use a
 browser token restricted to the required assets and application URLs; the
 renderer does not persist it. Service failures are reported through `onError`
 and do not prevent other layers from loading. Cesium credits remain visible.

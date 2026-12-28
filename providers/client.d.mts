@@ -1,0 +1,12 @@
+type Query = { action: string; scope?: string; revision?: string; token?: string };
+type Handler = (q: Query) => Promise<unknown>;
+export function post(q: unknown): RequestInit;
+export function connectIon(handler: Handler, profile: string, local?: () => void): void;
+export function openIon(handler?: Handler): Promise<void>;
+export function watchIon(handler: () => void, signal: AbortSignal): void;
+export function effectiveToken(): Promise<string>;
+export function source(entries: Record<string, { revision: string }>, skip?: string): string | undefined;
+export function exchange(url: string, body: unknown): Promise<unknown>;
+export function notice(message: string, retry?: (() => void) | null, local?: () => void): void;
+export function promptIon(explicit?: boolean, local?: () => void, signal?: AbortSignal): Promise<void>;
+export const priority: string[];
